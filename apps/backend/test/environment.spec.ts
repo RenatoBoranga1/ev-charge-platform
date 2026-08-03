@@ -1,0 +1,203 @@
+import { loadEnvironment } from '../src/config/environment';
+
+const secure = (character: string): string => character.repeat(48);
+
+function productionEnvironment(): Record<string, string> {
+  return {
+    COOKIE_SECURE: 'true',
+    CORS_ORIGINS: 'https://admin.solis.example,https://app.solis.example',
+    CSRF_SECRET: secure('c'),
+    DATABASE_URL: 'postgresql://solis:password@postgres:5432/solis?schema=public',
+    HISTORY_CURSOR_SECRET: secure('h'),
+    JWT_ACCESS_SECRET: secure('j'),
+    NODE_ENV: 'production',
+    OCPP_AUTH_MODE: 'basic',
+    PAYMENT_WEBHOOK_SECRET: secure('p'),
+    PAYMENTS_MODE: 'disabled',
+    REDIS_URL: 'rediss://redis.example:6380',
+    REQUIRE_TLS: 'true',
+    SIMULATOR_SECRET: secure('s'),
+    TRUST_PROXY_HOPS: '1',
+  };
+}
+
+describe('loadEnvironment', () => {
+  it('keeps explicit local defaults in development', () => {
+    const result = loadEnvironment({ NODE_ENV: 'development' });
+
+    expect(result.nodeEnv).toBe('development');
+    expect(result.cookieSecure).toBe(false);
+    expect(result.requireTls).toBe(false);
+    expect(result.swaggerEnabled).toBe(true);
+    expect(result.databaseUrl).toContain('localhost:5432');
+  });
+
+  it('loads a complete fail-closed production profile', () => {
+    const result = loadEnvironment(productionEnvironment());
+
+    expect(result.nodeEnv).toBe('production');
+    expect(result.cookieSecure).toBe(true);
+    expect(result.requireTls).toBe(true);
+    expect(result.swaggerEnabled).toBe(false);
+    expect(result.trustProxyHops).toBe(1);
+  });
+
+  it('keeps staging production-like and rejects local-only providers', () => {
+    const staging = {
+      ...productionEnvironment(),
+      NODE_ENV: 'staging',
+      PAYMENTS_MODE: 'sandbox',
+    };
+
+    const result = loadEnvironment(staging);
+    expect(result.nodeEnv).toBe('staging');
+    expect(result.cookieSecure).toBe(true);
+    expect(result.swaggerEnabled).toBe(false);
+    expect(() => loadEnvironment({ ...staging, PAYMENTS_MODE: 'mock' })).toThrow(
+      'Staging cannot use the mock payment provider.',
+    );
+    expect(() => loadEnvironment({ ...staging, SECRETS_PROVIDER: 'file' })).toThrow(
+      'FileSecretsProvider is restricted to development and test.',
+    );
+  });
+
+  it('rejects incomplete production infrastructure configuration', () => {
+    const input = productionEnvironment();
+    delete input.DATABASE_URL;
+    expect(() => loadEnvironment(input)).toThrow(
+      'DATABASE_URL is required in staging and production.',
+    );
+  });
+
+  it('rejects missing and known-default production secrets', () => {
+    const missing = productionEnvironment();
+    delete missing.JWT_ACCESS_SECRET;
+    expect(() => loadEnvironment(missing)).toThrow(
+      'JWT_ACCESS_SECRET is required in staging and production.',
+    );
+
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        JWT_ACCESS_SECRET: 'local-secret-change-me-with-more-than-32-characters',
+      }),
+    ).toThrow('JWT_ACCESS_SECRET must be a non-default secret');
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        JWT_ACCESS_SECRET: 'replace-with-at-least-32-characters',
+      }),
+    ).toThrow('JWT_ACCESS_SECRET must be a non-default secret');
+  });
+
+  it('rejects reused or weak previous secrets', () => {
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        JWT_ACCESS_SECRET_PREVIOUS: secure('j'),
+        JWT_ACCESS_SECRET_PREVIOUS_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
+      }),
+    ).toThrow('JWT_ACCESS_SECRET_PREVIOUS must use a distinct value and key ID');
+  });
+
+  it('rejects a reused rotation key ID', () => {
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        JWT_ACCESS_SECRET_KEY_ID: 'same-id',
+        JWT_ACCESS_SECRET_PREVIOUS: secure('o'),
+        JWT_ACCESS_SECRET_PREVIOUS_EXPIRES_AT: '2099-01-01T00:00:00.000Z',
+        JWT_ACCESS_SECRET_PREVIOUS_KEY_ID: 'same-id',
+      }),
+    ).toThrow('distinct value and key ID');
+  });
+
+  it('rejects wildcard, invalid and insecure production origins', () => {
+    expect(() => loadEnvironment({ ...productionEnvironment(), CORS_ORIGINS: '*' })).toThrow(
+      'wildcard is forbidden',
+    );
+    expect(() =>
+      loadEnvironment({ ...productionEnvironment(), CORS_ORIGINS: 'not-an-origin' }),
+    ).toThrow('valid absolute origins');
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        CORS_ORIGINS: 'http://localhost:4173',
+      }),
+    ).toThrow('Staging and production CORS origins must use HTTPS');
+    expect(() =>
+      loadEnvironment({
+        NODE_ENV: 'development',
+        CORS_ORIGINS: 'https://admin.solis.example/path',
+      }),
+    ).toThrow('must not contain paths');
+  });
+
+  it('rejects insecure production cookies or transport', () => {
+    expect(() => loadEnvironment({ ...productionEnvironment(), COOKIE_SECURE: 'false' })).toThrow(
+      'Staging and production require TLS and Secure cookies.',
+    );
+    expect(() => loadEnvironment({ ...productionEnvironment(), REQUIRE_TLS: 'false' })).toThrow(
+      'Staging and production require TLS and Secure cookies.',
+    );
+    expect(() => loadEnvironment({ ...productionEnvironment(), TRUST_PROXY_HOPS: '' })).toThrow(
+      'TRUST_PROXY_HOPS must be explicitly configured',
+    );
+  });
+
+  it('rejects mock providers, demo data and anonymous OCPP in production', () => {
+    expect(() => loadEnvironment({ ...productionEnvironment(), PAYMENTS_MODE: 'mock' })).toThrow(
+      'Production must keep payments disabled',
+    );
+    expect(() => loadEnvironment({ ...productionEnvironment(), SEED_DEMO_DATA: 'true' })).toThrow(
+      'Demo seed and demo passwords are forbidden',
+    );
+    expect(() => loadEnvironment({ ...productionEnvironment(), OCPP_AUTH_MODE: 'none' })).toThrow(
+      'OCPP_AUTH_MODE=basic is required',
+    );
+  });
+
+  it('keeps real payment production mode blocked', () => {
+    expect(() =>
+      loadEnvironment({ ...productionEnvironment(), PAYMENTS_MODE: 'production' }),
+    ).toThrow('PAYMENTS_MODE=production is blocked');
+  });
+
+  it('requires a webhook secret for sandbox payments', () => {
+    expect(() =>
+      loadEnvironment({
+        NODE_ENV: 'development',
+        PAYMENTS_MODE: 'sandbox',
+        PAYMENT_WEBHOOK_SECRET: undefined,
+      }),
+    ).toThrow('Sandbox payments require PAYMENT_WEBHOOK_SECRET.');
+  });
+
+  it('validates booleans, integers, money and payload units', () => {
+    expect(() => loadEnvironment({ METRICS_ENABLED: 'yes' })).toThrow(
+      'METRICS_ENABLED must be true or false.',
+    );
+    expect(() => loadEnvironment({ PORT: '0' })).toThrow('PORT must be a positive integer.');
+    expect(() => loadEnvironment({ TRUST_PROXY_HOPS: '-1' })).toThrow(
+      'TRUST_PROXY_HOPS must be a non-negative integer.',
+    );
+    expect(() => loadEnvironment({ MAXIMUM_MONEY_MINOR: '0' })).toThrow(
+      'MAXIMUM_MONEY_MINOR must be a positive integer.',
+    );
+    expect(() => loadEnvironment({ HTTP_PAYLOAD_LIMIT: 'large' })).toThrow(
+      'HTTP_PAYLOAD_LIMIT must use b, kb or mb units.',
+    );
+  });
+
+  it('validates enumerations, URLs and cookie domains without leaking values', () => {
+    expect(() => loadEnvironment({ NODE_ENV: 'preview' })).toThrow(
+      'NODE_ENV has an unsupported value.',
+    );
+    expect(() => loadEnvironment({ REDIS_URL: 'redis host' })).toThrow(
+      'REDIS_URL must be a valid URL.',
+    );
+    expect(() => loadEnvironment({ COOKIE_DOMAIN: 'https://solis.example' })).toThrow(
+      'COOKIE_DOMAIN must be a hostname',
+    );
+  });
+});
