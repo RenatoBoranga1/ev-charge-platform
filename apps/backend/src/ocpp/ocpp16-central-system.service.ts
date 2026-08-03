@@ -193,8 +193,17 @@ export class Ocpp16CentralSystemService
   async close(): Promise<void> {
     if (this.idleTimer) clearInterval(this.idleTimer);
     this.idleTimer = undefined;
-    for (const connection of this.connections.values()) {
-      connection.socket.close(1001, 'Server shutting down');
+    const activeConnections = [...this.connections.values()];
+    for (const connection of activeConnections) {
+      try {
+        await this.handleDisconnect(connection.context, connection.socket);
+      } catch (error) {
+        this.log('error', 'ocpp.connection.shutdown_persist_failed', connection.context, {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      } finally {
+        connection.socket.close(1001, 'Server shutting down');
+      }
     }
     this.connections.clear();
     for (const pending of this.pendingCommands.values()) {
@@ -202,6 +211,17 @@ export class Ocpp16CentralSystemService
       pending.reject(new Error('OCPP server shutting down.'));
     }
     this.pendingCommands.clear();
+    for (const pending of this.pendingStarts.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('OCPP server shutting down.'));
+    }
+    this.pendingStarts.clear();
+    for (const pending of this.pendingStops.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('OCPP server shutting down.'));
+    }
+    this.pendingStops.clear();
+    this.inboundCalls.clear();
     if (!this.server) return;
     const server = this.server;
     this.server = undefined;
@@ -321,6 +341,18 @@ export class Ocpp16CentralSystemService
         message: error instanceof Error ? error.message : 'Remote stop failed.',
       });
     }
+  }
+
+  operationalSnapshot(): {
+    connectedChargePoints: number;
+    listening: boolean;
+    pendingCommands: number;
+  } {
+    return {
+      connectedChargePoints: this.connections.size,
+      listening: this.server !== undefined,
+      pendingCommands: this.pendingCommands.size,
+    };
   }
 
   isConnected(identity: string): boolean {

@@ -7,10 +7,9 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 
-import { environment } from '../config/environment';
-import { activeSecretVersions } from '../config/secrets/secrets-provider';
 import { PrismaService } from '../database/prisma.service';
-import type { AuthenticatedRequest, AuthUser } from './auth-user';
+import type { AuthenticatedRequest } from './auth-user';
+import { verifyAccessToken } from './access-token';
 import { publicRouteMetadata } from './public.decorator';
 
 @Injectable()
@@ -36,7 +35,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const user = await this.verifyAccessToken(token);
+      const user = await verifyAccessToken(this.jwt, token);
       const active = await this.prisma.user.findFirst({
         select: { id: true },
         where: {
@@ -56,18 +55,4 @@ export class JwtAuthGuard implements CanActivate {
     }
   }
 
-  private async verifyAccessToken(token: string): Promise<AuthUser> {
-    let failure: unknown;
-    for (const version of activeSecretVersions(environment.jwtAccessSecrets)) {
-      try {
-        return await this.jwt.verifyAsync<AuthUser>(token, {
-          algorithms: ['HS256'],
-          secret: version.value,
-        });
-      } catch (error) {
-        failure = error;
-      }
-    }
-    throw failure instanceof Error ? failure : new Error('JWT verification failed.');
-  }
 }

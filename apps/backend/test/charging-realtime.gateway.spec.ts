@@ -3,6 +3,7 @@ import type { JwtService } from '@nestjs/jwt';
 import type { AuthUser } from '../src/auth/auth-user';
 import { ChargingRealtimeGateway } from '../src/charging/charging-realtime.gateway';
 import type { PrismaService } from '../src/database/prisma.service';
+import { RuntimeStateService } from '../src/runtime/runtime-state.service';
 
 describe('ChargingRealtimeGateway', () => {
   const user: AuthUser = {
@@ -13,16 +14,35 @@ describe('ChargingRealtimeGateway', () => {
   };
   const verifyAsync = jest.fn();
   const findFirst = jest.fn();
+  const runtime = new RuntimeStateService();
   const gateway = new ChargingRealtimeGateway(
     { verifyAsync } as unknown as JwtService,
     {
       chargingSession: { findFirst },
     } as unknown as PrismaService,
+    runtime,
   );
 
   beforeEach(() => {
     verifyAsync.mockReset();
     findFirst.mockReset();
+  });
+
+  it('rejects new sockets while the instance is draining', async () => {
+    const disconnect = jest.fn();
+    const drainingRuntime = new RuntimeStateService();
+    drainingRuntime.markDraining();
+    const drainingGateway = new ChargingRealtimeGateway(
+      { verifyAsync } as unknown as JwtService,
+      { chargingSession: { findFirst } } as unknown as PrismaService,
+      drainingRuntime,
+    );
+    await drainingGateway.handleConnection({
+      data: {},
+      disconnect,
+      handshake: { auth: { token: 'access-token' } },
+    } as never);
+    expect(disconnect).toHaveBeenCalledWith(true);
   });
 
   it('rejects a socket without an access token', async () => {

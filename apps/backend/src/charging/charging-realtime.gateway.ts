@@ -1,4 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
+import type { OnModuleDestroy } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -9,8 +10,10 @@ import {
 import type { Namespace, Socket } from 'socket.io';
 
 import type { AuthUser } from '../auth/auth-user';
+import { verifyAccessToken } from '../auth/access-token';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import { RuntimeStateService } from '../runtime/runtime-state.service';
 import {
   chargingSessionInclude,
   type ChargingSessionMetrics,
@@ -27,11 +30,11 @@ interface AuthenticatedSocketData {
 }
 
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: { credentials: true, origin: environment.corsOrigins },
   namespace: '/charging',
   transports: ['websocket'],
 })
-export class ChargingRealtimeGateway {
+export class ChargingRealtimeGateway implements OnModuleDestroy {
   @WebSocketServer()
   private server!: Namespace<
     Record<string, never>,
@@ -43,7 +46,12 @@ export class ChargingRealtimeGateway {
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
+    private readonly runtime: RuntimeStateService,
   ) {}
+
+  onModuleDestroy(): void {
+    this.server?.disconnectSockets(true);
+  }
 
   async handleConnection(
     client: Socket<
@@ -53,6 +61,11 @@ export class ChargingRealtimeGateway {
       AuthenticatedSocketData
     >,
   ): Promise<void> {
+    if (this.runtime.snapshot().phase === 'draining') {
+      client.disconnect(true);
+      return;
+    }
+
     const token =
       typeof client.handshake.auth.token === 'string'
         ? client.handshake.auth.token
@@ -63,9 +76,7 @@ export class ChargingRealtimeGateway {
     }
 
     try {
-      client.data.user = await this.jwt.verifyAsync<AuthUser>(token, {
-        secret: environment.jwtAccessSecret,
-      });
+      client.data.user = await verifyAccessToken(this.jwt, token);
     } catch {
       client.disconnect(true);
     }

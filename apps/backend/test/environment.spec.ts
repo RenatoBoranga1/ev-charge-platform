@@ -14,6 +14,7 @@ function productionEnvironment(): Record<string, string> {
     OCPP_AUTH_MODE: 'basic',
     PAYMENT_WEBHOOK_SECRET: secure('p'),
     PAYMENTS_MODE: 'disabled',
+    PUBLIC_BASE_URL: 'https://api.solis.example',
     REDIS_URL: 'rediss://redis.example:6380',
     REQUIRE_TLS: 'true',
     SIMULATOR_SECRET: secure('s'),
@@ -131,6 +132,18 @@ describe('loadEnvironment', () => {
         CORS_ORIGINS: 'https://admin.solis.example/path',
       }),
     ).toThrow('must not contain paths');
+  });
+
+  it('requires an explicit HTTPS public URL whenever TLS enforcement is enabled', () => {
+    expect(() => loadEnvironment({ REQUIRE_TLS: 'true' })).toThrow(
+      'REQUIRE_TLS requires an HTTPS PUBLIC_BASE_URL.',
+    );
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        PUBLIC_BASE_URL: 'http://api.solis.example',
+      }),
+    ).toThrow('REQUIRE_TLS requires an HTTPS PUBLIC_BASE_URL.');
   });
 
   it('rejects insecure production cookies or transport', () => {

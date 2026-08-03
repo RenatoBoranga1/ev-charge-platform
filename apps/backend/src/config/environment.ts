@@ -30,6 +30,7 @@ export interface Environment {
   databaseUrl: string;
   defaultTenantSlug: string;
   gracefulShutdownTimeoutMs: number;
+  healthCheckTimeoutMs: number;
   historyCursorSecret: string;
   historyCursorSecrets: RotatingSecret;
   httpPayloadLimit: string;
@@ -58,6 +59,7 @@ export interface Environment {
   paymentWebhookToleranceSeconds: number;
   paymentsMode: PaymentsMode;
   port: number;
+  publicBaseUrl?: string;
   redisUrl: string;
   refreshTokenTtlDays: number;
   requireTls: boolean;
@@ -302,6 +304,12 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
 
   const cookieSecure = booleanValue(source.COOKIE_SECURE, deployed, 'COOKIE_SECURE');
   const requireTls = booleanValue(source.REQUIRE_TLS, deployed, 'REQUIRE_TLS');
+  const publicBaseUrl = source.PUBLIC_BASE_URL
+    ? requiredUrl(source.PUBLIC_BASE_URL, '', 'PUBLIC_BASE_URL', false)
+    : undefined;
+  if (requireTls && (!publicBaseUrl || !publicBaseUrl.startsWith('https://'))) {
+    throw new Error('REQUIRE_TLS requires an HTTPS PUBLIC_BASE_URL.');
+  }
   if (deployed && (!cookieSecure || !requireTls)) {
     throw new Error('Staging and production require TLS and Secure cookies.');
   }
@@ -342,6 +350,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       source.GRACEFUL_SHUTDOWN_TIMEOUT_MS,
       30_000,
       'GRACEFUL_SHUTDOWN_TIMEOUT_MS',
+    ),
+    healthCheckTimeoutMs: positiveInteger(
+      source.HEALTH_CHECK_TIMEOUT_MS,
+      2_000,
+      'HEALTH_CHECK_TIMEOUT_MS',
     ),
     historyCursorSecret: historyCursorSecrets.current.value,
     historyCursorSecrets,
@@ -413,6 +426,7 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     ),
     paymentsMode,
     port: positiveInteger(source.PORT, 8000, 'PORT'),
+    publicBaseUrl,
     redisUrl: requiredUrl(source.REDIS_URL, 'redis://localhost:6379', 'REDIS_URL', deployed),
     refreshTokenTtlDays: positiveInteger(
       source.REFRESH_TOKEN_TTL_DAYS,

@@ -9,16 +9,22 @@ import helmet from 'helmet';
 
 import { ApiExceptionFilter } from './common/api-exception.filter';
 import { environment } from './config/environment';
+import { httpsRedirectMiddleware } from './security/https-redirect.middleware';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  app.set('trust proxy', environment.trustProxyHops);
+  app.use(httpsRedirectMiddleware);
   app.enableCors({
     credentials: true,
     origin: environment.corsOrigins,
   });
   app.use(
     helmet({
+      strictTransportSecurity: environment.requireTls
+        ? { includeSubDomains: true, maxAge: 31_536_000, preload: true }
+        : false,
       contentSecurityPolicy: {
         directives: {
           connectSrc: ["'self'", ...environment.corsOrigins],
@@ -46,18 +52,21 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Solis Plataformas API')
-    .setDescription('API do monólito modular da plataforma de recarga.')
-    .setVersion('1.0')
-    .addBearerAuth()
-    .build();
-  SwaggerModule.setup(
-    'docs',
-    app,
-    SwaggerModule.createDocument(app, swaggerConfig),
-  );
+  if (environment.swaggerEnabled) {
+    const swaggerConfig = new DocumentBuilder()
+      .setTitle('Solis Plataformas API')
+      .setDescription('API do monolito modular da plataforma de recarga.')
+      .setVersion('1.0')
+      .addBearerAuth()
+      .build();
+    SwaggerModule.setup(
+      'docs',
+      app,
+      SwaggerModule.createDocument(app, swaggerConfig),
+    );
+  }
 
+  app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
   await app.listen(environment.port, '0.0.0.0');
 }
 

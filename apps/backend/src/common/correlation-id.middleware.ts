@@ -14,7 +14,9 @@ export class CorrelationIdMiddleware implements NestMiddleware {
   use(request: CorrelatedRequest, response: Response, next: NextFunction): void {
     const candidate = request.header(correlationIdHeader);
     request.correlationId =
-      candidate && candidate.length <= 128 ? candidate : randomUUID();
+      candidate && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(candidate)
+        ? candidate
+        : randomUUID();
     response.setHeader(correlationIdHeader, request.correlationId);
     next();
   }

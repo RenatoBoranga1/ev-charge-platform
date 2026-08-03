@@ -18,6 +18,8 @@ import { HealthModule } from './health/health.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
 import { RedisModule } from './redis/redis.module';
+import { RuntimeModule } from './runtime/runtime.module';
+import { RuntimeRequestMiddleware } from './runtime/runtime-request.middleware';
 import { ReservationsModule } from './reservations/reservations.module';
 import { StationsModule } from './stations/stations.module';
 import { UsersModule } from './users/users.module';
@@ -29,6 +31,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
       throttlers: [{ limit: 120, ttl: 60_000 }],
     }),
     DatabaseModule,
+    RuntimeModule,
     RedisModule,
     DashboardModule,
     AdminModule,
@@ -48,6 +51,6 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(CorrelationIdMiddleware).forRoutes('*');
+    consumer.apply(CorrelationIdMiddleware, RuntimeRequestMiddleware).forRoutes('*');
   }
 }
