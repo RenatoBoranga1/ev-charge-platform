@@ -1,18 +1,18 @@
 import {
   type BeforeApplicationShutdown,
   Injectable,
-  Logger,
   type OnApplicationBootstrap,
   ServiceUnavailableException,
 } from '@nestjs/common';
 
+import { SafeLogger } from '../common/safe-logger';
 import { environment } from '../config/environment';
 
 export type RuntimePhase = 'starting' | 'ready' | 'draining';
 
 @Injectable()
 export class RuntimeStateService implements OnApplicationBootstrap, BeforeApplicationShutdown {
-  private readonly logger = new Logger(RuntimeStateService.name);
+  private readonly logger = new SafeLogger(RuntimeStateService.name);
   private readonly idleWaiters = new Set<() => void>();
   private readonly components = new Map<string, boolean>();
   private phase: RuntimePhase = 'starting';
@@ -25,14 +25,11 @@ export class RuntimeStateService implements OnApplicationBootstrap, BeforeApplic
   async beforeApplicationShutdown(signal?: string): Promise<void> {
     this.markDraining();
     const drained = await this.waitForIdle(environment.gracefulShutdownTimeoutMs);
-    this.logger[drained ? 'log' : 'warn'](
-      JSON.stringify({
-        event: 'runtime.shutdown.drain',
-        inFlight: this.inFlight,
-        result: drained ? 'drained' : 'timeout',
-        signal,
-      }),
-    );
+    this.logger.event(drained ? 'info' : 'warn', 'runtime.shutdown.drain', {
+      inFlight: this.inFlight,
+      result: drained ? 'drained' : 'timeout',
+      signal,
+    });
   }
 
   beginOperation(): () => void {

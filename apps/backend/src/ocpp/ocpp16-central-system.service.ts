@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net';
 
 import {
   Injectable,
-  Logger,
   type OnModuleDestroy,
   type OnModuleInit,
   ServiceUnavailableException,
@@ -23,6 +22,7 @@ import { ZodError } from 'zod';
 import WebSocket, { WebSocketServer, type RawData } from 'ws';
 
 import { ChargerEventRelay } from '../charging/gateway/charger-event-relay';
+import { SafeLogger } from '../common/safe-logger';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
 import {
@@ -118,7 +118,7 @@ function safeNumber(value: string): number {
 export class Ocpp16CentralSystemService
   implements OnModuleInit, OnModuleDestroy
 {
-  private readonly logger = new Logger(Ocpp16CentralSystemService.name);
+  private readonly logger = new SafeLogger(Ocpp16CentralSystemService.name);
   private readonly connections = new Map<string, ActiveConnection>();
   private readonly verifiedRequests = new WeakMap<IncomingMessage, ConnectionContext>();
   private readonly pendingCommands = new Map<string, PendingCommand>();
@@ -186,7 +186,7 @@ export class Ocpp16CentralSystemService
     );
     this.idleTimer.unref();
     const address = server.address() as AddressInfo;
-    this.log('log', 'ocpp.server.listening', undefined, { port: address.port });
+    this.log('info', 'ocpp.server.listening', undefined, { port: address.port });
     return address.port;
   }
 
@@ -474,7 +474,7 @@ export class Ocpp16CentralSystemService
       },
       where: { id: context.chargePointId },
     });
-    this.log('log', 'ocpp.connection.opened', context);
+    this.log('info', 'ocpp.connection.opened', context);
   }
 
   private async handleRawMessage(
@@ -599,7 +599,7 @@ export class Ocpp16CentralSystemService
       });
       if (duplicate?.response) return duplicate.response as unknown as OcppFrame;
     }
-    this.log('log', 'ocpp.call.processed', context, {
+    this.log('info', 'ocpp.call.processed', context, {
       action: call[2],
       correlationId: call[1],
       resultType: response[0],
@@ -1002,7 +1002,7 @@ export class Ocpp16CentralSystemService
           reject(new Error(action + ' could not be sent.'));
         },
       );
-      this.log('log', 'ocpp.command.sent', connection.context, {
+      this.log('info', 'ocpp.command.sent', connection.context, {
         action,
         correlationId: uniqueId,
       });
@@ -1124,7 +1124,7 @@ export class Ocpp16CentralSystemService
         randomUUID(),
       );
     }
-    this.log('log', 'ocpp.connection.closed', context, {
+    this.log('info', 'ocpp.connection.closed', context, {
       recoverableSessions: recoverable.length,
     });
   }
@@ -1199,16 +1199,15 @@ export class Ocpp16CentralSystemService
   }
 
   private log(
-    level: 'log' | 'warn' | 'error',
+    level: 'info' | 'warn' | 'error',
     event: string,
     context?: ConnectionContext,
     details: Record<string, unknown> = {},
   ): void {
-    const entry = JSON.stringify({
-      event,
+    this.logger.event(level, event, {
+      chargePointId: context?.chargePointId,
       chargePointIdentity: context?.identity,
       ...details,
     });
-    this.logger[level](entry);
   }
 }

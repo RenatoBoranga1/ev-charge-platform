@@ -8,12 +8,14 @@ import type { Request, Response } from 'express';
 import helmet from 'helmet';
 
 import { ApiExceptionFilter } from './common/api-exception.filter';
+import { SafeLogger } from './common/safe-logger';
 import { environment } from './config/environment';
 import { httpsRedirectMiddleware } from './security/https-redirect.middleware';
 import { AppModule } from './app.module';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  app.useLogger(new SafeLogger('backend'));
   app.set('trust proxy', environment.trustProxyHops);
   app.use(httpsRedirectMiddleware);
   app.enableCors({

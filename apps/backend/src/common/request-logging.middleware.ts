@@ -1,0 +1,30 @@
+import { Injectable, type NestMiddleware } from '@nestjs/common';
+import type { NextFunction, Response } from 'express';
+
+import type { CorrelatedRequest } from './correlation-id.middleware';
+import { SafeLogger } from './safe-logger';
+
+@Injectable()
+export class RequestLoggingMiddleware implements NestMiddleware {
+  private readonly logger = new SafeLogger('http');
+
+  use(request: CorrelatedRequest, response: Response, next: NextFunction): void {
+    const startedAt = process.hrtime.bigint();
+    let completed = false;
+    const complete = () => {
+      if (completed) return;
+      completed = true;
+      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+      this.logger.event(response.statusCode >= 500 ? 'error' : 'info', 'http.request.complete', {
+        durationMs: Number(durationMs.toFixed(3)),
+        method: request.method,
+        path: request.path,
+        result: response.statusCode >= 400 ? 'error' : 'success',
+        statusCode: response.statusCode,
+      });
+    };
+    response.once('finish', complete);
+    response.once('close', complete);
+    next();
+  }
+}

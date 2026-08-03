@@ -7,6 +7,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 
+import { updateObservabilityContext } from '../common/observability-context';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest } from './auth-user';
 import { verifyAccessToken } from './access-token';
@@ -49,6 +50,7 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Sessão revogada ou usuário bloqueado.');
       }
       request.user = user;
+      updateObservabilityContext({ tenantId: user.tenantId, userId: user.sub });
       return true;
     } catch {
       throw new UnauthorizedException('Token de acesso inválido ou expirado.');

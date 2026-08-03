@@ -11,6 +11,7 @@ import { AdminModule } from './admin/admin.module';
 import { ChargingHistoryModule } from './charging-history/charging-history.module';
 import { ChargingModule } from './charging/charging.module';
 import { CorrelationIdMiddleware } from './common/correlation-id.middleware';
+import { RequestLoggingMiddleware } from './common/request-logging.middleware';
 import { ConnectorsModule } from './connectors/connectors.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
@@ -51,6 +52,8 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(CorrelationIdMiddleware, RuntimeRequestMiddleware).forRoutes('*');
+    consumer
+      .apply(CorrelationIdMiddleware, RequestLoggingMiddleware, RuntimeRequestMiddleware)
+      .forRoutes('*');
   }
 }

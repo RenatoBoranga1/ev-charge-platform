@@ -1,5 +1,6 @@
 import { CorrelationIdMiddleware } from '../src/common/correlation-id.middleware';
 import type { CorrelatedRequest } from '../src/common/correlation-id.middleware';
+import { currentObservabilityContext } from '../src/common/observability-context';
 
 describe('CorrelationIdMiddleware', () => {
   const middleware = new CorrelationIdMiddleware();
@@ -9,12 +10,16 @@ describe('CorrelationIdMiddleware', () => {
       header: jest.fn().mockReturnValue('trace-123'),
     } as unknown as CorrelatedRequest;
     const setHeader = jest.fn();
-    const next = jest.fn();
+    let observedCorrelationId: string | undefined;
+    const next = jest.fn(() => {
+      observedCorrelationId = currentObservabilityContext().correlationId;
+    });
 
     middleware.use(request, { setHeader } as never, next);
     expect(request.correlationId).toBe('trace-123');
     expect(setHeader).toHaveBeenCalledWith('x-correlation-id', 'trace-123');
     expect(next).toHaveBeenCalled();
+    expect(observedCorrelationId).toBe('trace-123');
   });
 
   it.each(['x'.repeat(129), 'contains spaces', '../path', 'line\\nbreak'])(

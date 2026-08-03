@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 
+import { runWithObservabilityContext } from './observability-context';
+
 export const correlationIdHeader = 'x-correlation-id';
 
 export interface CorrelatedRequest extends Request {
@@ -18,6 +20,6 @@ export class CorrelationIdMiddleware implements NestMiddleware {
         ? candidate
         : randomUUID();
     response.setHeader(correlationIdHeader, request.correlationId);
-    next();
+    runWithObservabilityContext({ correlationId: request.correlationId }, next);
   }
 }

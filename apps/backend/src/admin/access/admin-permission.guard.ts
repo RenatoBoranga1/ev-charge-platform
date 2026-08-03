@@ -12,6 +12,7 @@ import {
   type AdminPermission,
 } from '@solis/admin-contracts';
 
+import { updateObservabilityContext } from '../../common/observability-context';
 import { PrismaService } from '../../database/prisma.service';
 import {
   adminPermissionsMetadata,
@@ -70,6 +71,7 @@ export class AdminPermissionGuard implements CanActivate {
       permissions,
       roles,
     };
+    updateObservabilityContext({ operatorId: membership.id });
     return true;
   }
 }
