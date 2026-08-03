@@ -16,6 +16,7 @@ import {
 import type { AuthUser } from '../auth/auth-user';
 import { IdempotencyService } from '../common/idempotency.service';
 import { environment } from '../config/environment';
+import { matchesActiveSecret } from '../config/secrets/secrets-provider';
 import { PrismaService } from '../database/prisma.service';
 import { DomainEventPublisher } from '../outbox/domain-event-publisher';
 import { ChargingPaymentPolicy } from '../payments/charging/charging-payment.policy';
@@ -586,7 +587,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
   }
 
   assertSimulatorSecret(secret: string | undefined): void {
-    if (secret !== environment.simulatorSecret) {
+    if (!matchesActiveSecret(secret, environment.simulatorSecrets)) {
       throw new ForbiddenException('Invalid simulator secret.');
     }
   }

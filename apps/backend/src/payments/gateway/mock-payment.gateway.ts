@@ -4,12 +4,10 @@ import {
   NotFoundException,
   RequestTimeoutException,
 } from '@nestjs/common';
-import {
-  createHmac,
-  timingSafeEqual,
-} from 'node:crypto';
+import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { environment } from '../../config/environment';
+import { activeSecretVersions } from '../../config/secrets/secrets-provider';
 import { financialRequestHash } from '../financial-request-hash';
 import type { Money } from '../money';
 import {
@@ -32,10 +30,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function requiredString(
-  value: Record<string, unknown>,
-  key: string,
-): string {
+function requiredString(value: Record<string, unknown>, key: string): string {
   const selected = value[key];
   if (typeof selected !== 'string' || selected.length === 0 || selected.length > 300) {
     throw new BadRequestException(`Invalid payment webhook field: ${key}.`);
@@ -111,9 +106,7 @@ export class MockPaymentGateway extends PaymentGateway {
     return Promise.resolve({ providerReference: input.providerReference, status });
   }
 
-  async cancelCardAuthorization(
-    providerReference: string,
-  ): Promise<GatewayPaymentResult> {
+  async cancelCardAuthorization(providerReference: string): Promise<GatewayPaymentResult> {
     await Promise.resolve();
     return Promise.resolve(this.cancel(providerReference));
   }
@@ -127,17 +120,14 @@ export class MockPaymentGateway extends PaymentGateway {
     await Promise.resolve();
     this.maybeTimeout(input.scenario);
     const existing = this.requirePayment(input.providerReference);
-    existing.status =
-      input.scenario === 'refund-failure' ? 'DECLINED' : 'REFUNDED';
+    existing.status = input.scenario === 'refund-failure' ? 'DECLINED' : 'REFUNDED';
     return Promise.resolve({
       providerReference: input.providerReference,
       status: existing.status,
     });
   }
 
-  async getPaymentStatus(
-    providerReference: string,
-  ): Promise<GatewayPaymentResult> {
+  async getPaymentStatus(providerReference: string): Promise<GatewayPaymentResult> {
     await Promise.resolve();
     const payment = this.requirePayment(providerReference);
     return Promise.resolve({
@@ -160,21 +150,22 @@ export class MockPaymentGateway extends PaymentGateway {
     const epochMilliseconds = input.timestamp.length === 10 ? epoch * 1000 : epoch;
     if (
       !Number.isFinite(epochMilliseconds) ||
-      Math.abs(Date.now() - epochMilliseconds) >
-        environment.paymentWebhookToleranceSeconds * 1000
+      Math.abs(Date.now() - epochMilliseconds) > environment.paymentWebhookToleranceSeconds * 1000
     ) {
       return false;
     }
-    const expected = createHmac('sha256', environment.paymentWebhookSecret)
-      .update(`${input.timestamp}.${input.rawBody}`)
-      .digest();
     let supplied: Buffer;
     try {
       supplied = Buffer.from(input.signature, 'hex');
     } catch {
       return false;
     }
-    return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+    return activeSecretVersions(environment.paymentWebhookSecrets).some((version) => {
+      const expected = createHmac('sha256', version.value)
+        .update(input.timestamp + '.' + input.rawBody)
+        .digest();
+      return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+    });
   }
 
   parseWebhook(body: unknown): PaymentWebhook {
@@ -264,7 +255,11 @@ export class MockPaymentGateway extends PaymentGateway {
     ) {
       return 'PENDING';
     }
-    if (scenario === 'declined' || scenario === 'capture-failure' || scenario === 'refund-failure') {
+    if (
+      scenario === 'declined' ||
+      scenario === 'capture-failure' ||
+      scenario === 'refund-failure'
+    ) {
       return 'DECLINED';
     }
     if (scenario === 'expired') return 'EXPIRED';

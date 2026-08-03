@@ -1,11 +1,9 @@
-import {
-  type ExecutionContext,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { type ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import type { JwtService } from '@nestjs/jwt';
 import type { Reflector } from '@nestjs/core';
 
 import { JwtAuthGuard } from '../src/auth/jwt-auth.guard';
+import { environment } from '../src/config/environment';
 
 function createContext(authorization?: string): {
   context: ExecutionContext;
@@ -25,8 +23,7 @@ function createContext(authorization?: string): {
 describe('JwtAuthGuard', () => {
   const verifyAsync = jest.fn();
   const getAllAndOverride = jest.fn();
-  const findFirst =
-    jest.fn<Promise<{ id: string } | null>, [unknown]>();
+  const findFirst = jest.fn<Promise<{ id: string } | null>, [unknown]>();
   const guard = new JwtAuthGuard(
     { verifyAsync } as unknown as JwtService,
     { getAllAndOverride } as unknown as Reflector,
@@ -47,9 +44,7 @@ describe('JwtAuthGuard', () => {
 
   it('rejects missing bearer tokens', async () => {
     getAllAndOverride.mockReturnValue(false);
-    await expect(guard.canActivate(createContext().context)).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(guard.canActivate(createContext().context)).rejects.toThrow(UnauthorizedException);
   });
 
   it('attaches valid JWT claims to the request', async () => {
@@ -61,12 +56,36 @@ describe('JwtAuthGuard', () => {
     expect(request.user).toEqual(claims);
   });
 
+  it('accepts a JWT signed by an unexpired previous key', async () => {
+    getAllAndOverride.mockReturnValue(false);
+    const originalPrevious = environment.jwtAccessSecrets.previous;
+    environment.jwtAccessSecrets.previous = {
+      expiresAt: new Date('2099-01-01T00:00:00.000Z'),
+      keyId: 'jwt-previous',
+      value: 'previous-jwt-secret',
+    };
+    const claims = { sub: 'user', tenantId: 'tenant' };
+    verifyAsync.mockRejectedValueOnce(new Error('wrong current key')).mockResolvedValueOnce(claims);
+
+    try {
+      await expect(guard.canActivate(createContext('Bearer previous-token').context)).resolves.toBe(
+        true,
+      );
+      expect(verifyAsync).toHaveBeenNthCalledWith(2, 'previous-token', {
+        algorithms: ['HS256'],
+        secret: 'previous-jwt-secret',
+      });
+    } finally {
+      environment.jwtAccessSecrets.previous = originalPrevious;
+    }
+  });
+
   it('rejects tokens that fail verification', async () => {
     getAllAndOverride.mockReturnValue(false);
     verifyAsync.mockRejectedValue(new Error('invalid'));
-    await expect(
-      guard.canActivate(createContext('Bearer invalid').context),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(createContext('Bearer invalid').context)).rejects.toThrow(
+      UnauthorizedException,
+    );
   });
 
   it('rejects a valid token after the user is blocked', async () => {
@@ -74,9 +93,9 @@ describe('JwtAuthGuard', () => {
     verifyAsync.mockResolvedValue({ sub: 'user', tenantId: 'tenant' });
     findFirst.mockResolvedValue(null);
 
-    await expect(
-      guard.canActivate(createContext('Bearer token').context),
-    ).rejects.toThrow(UnauthorizedException);
+    await expect(guard.canActivate(createContext('Bearer token').context)).rejects.toThrow(
+      UnauthorizedException,
+    );
     expect(findFirst).toHaveBeenCalledWith({
       select: { id: true },
       where: {

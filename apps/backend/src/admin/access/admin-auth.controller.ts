@@ -11,17 +11,12 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import { randomBytes } from 'node:crypto';
-
 import { LoginDto } from '../../auth/dto/login.dto';
 import { Public } from '../../auth/public.decorator';
 import { environment } from '../../config/environment';
-import {
-  CurrentAdmin,
-  RequireAdminPermissions,
-  type AdminActor,
-} from './admin-access';
+import { CurrentAdmin, RequireAdminPermissions, type AdminActor } from './admin-access';
 import { AdminAuthService } from './admin-auth.service';
+import { createCsrfToken, verifyCsrfToken } from './csrf-token';
 
 const refreshCookie = 'solis_admin_refresh';
 const csrfCookie = 'solis_admin_csrf';
@@ -44,10 +39,7 @@ export class AdminAuthController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('login')
-  async login(
-    @Body() input: LoginDto,
-    @Res({ passthrough: true }) response: Response,
-  ) {
+  async login(@Body() input: LoginDto, @Res({ passthrough: true }) response: Response) {
     const result = await this.adminAuth.login(input);
     this.setSessionCookies(response, result.refreshToken);
     return result.session;
@@ -65,6 +57,7 @@ export class AdminAuthController {
       !csrfHeader ||
       !values[csrfCookie] ||
       csrfHeader !== values[csrfCookie] ||
+      !verifyCsrfToken(values[csrfCookie]) ||
       !values[refreshCookie]
     ) {
       throw new UnauthorizedException('Proteção CSRF inválida.');
@@ -81,8 +74,9 @@ export class AdminAuthController {
     @Res({ passthrough: true }) response: Response,
   ): Promise<{ success: true }> {
     await this.adminAuth.logout(cookies(request)[refreshCookie]);
-    response.clearCookie(refreshCookie, { path: '/v1/admin/auth' });
-    response.clearCookie(csrfCookie, { path: '/' });
+    const domain = environment.cookieDomain ? { domain: environment.cookieDomain } : {};
+    response.clearCookie(refreshCookie, { ...domain, path: '/v1/admin/auth' });
+    response.clearCookie(csrfCookie, { ...domain, path: '/' });
     return { success: true };
   }
 
@@ -93,20 +87,23 @@ export class AdminAuthController {
   }
 
   private setSessionCookies(response: Response, token: string): void {
-    const secure = environment.nodeEnv === 'production';
+    const shared = {
+      ...(environment.cookieDomain ? { domain: environment.cookieDomain } : {}),
+      secure: environment.cookieSecure,
+    };
     response.cookie(refreshCookie, token, {
+      ...shared,
       httpOnly: true,
       maxAge: environment.refreshTokenTtlDays * 86_400_000,
       path: '/v1/admin/auth',
       sameSite: 'strict',
-      secure,
     });
-    response.cookie(csrfCookie, randomBytes(24).toString('base64url'), {
+    response.cookie(csrfCookie, createCsrfToken(), {
+      ...shared,
       httpOnly: false,
       maxAge: environment.refreshTokenTtlDays * 86_400_000,
       path: '/',
       sameSite: 'strict',
-      secure,
     });
   }
 }

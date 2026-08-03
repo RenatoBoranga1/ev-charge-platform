@@ -8,6 +8,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 
 import { environment } from '../config/environment';
+import { activeSecretVersions } from '../config/secrets/secrets-provider';
 import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest, AuthUser } from './auth-user';
 import { publicRouteMetadata } from './public.decorator';
@@ -21,10 +22,10 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(
-      publicRouteMetadata,
-      [context.getHandler(), context.getClass()],
-    );
+    const isPublic = this.reflector.getAllAndOverride<boolean>(publicRouteMetadata, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -35,9 +36,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const user = await this.jwt.verifyAsync<AuthUser>(token, {
-        secret: environment.jwtAccessSecret,
-      });
+      const user = await this.verifyAccessToken(token);
       const active = await this.prisma.user.findFirst({
         select: { id: true },
         where: {
@@ -55,5 +54,20 @@ export class JwtAuthGuard implements CanActivate {
     } catch {
       throw new UnauthorizedException('Token de acesso inválido ou expirado.');
     }
+  }
+
+  private async verifyAccessToken(token: string): Promise<AuthUser> {
+    let failure: unknown;
+    for (const version of activeSecretVersions(environment.jwtAccessSecrets)) {
+      try {
+        return await this.jwt.verifyAsync<AuthUser>(token, {
+          algorithms: ['HS256'],
+          secret: version.value,
+        });
+      } catch (error) {
+        failure = error;
+      }
+    }
+    throw failure instanceof Error ? failure : new Error('JWT verification failed.');
   }
 }
