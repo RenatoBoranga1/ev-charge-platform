@@ -1,10 +1,12 @@
 import type { Prisma } from '@solis/database';
 
 export interface DomainEvent {
+  correlationId?: string;
   aggregateId: string;
   aggregateType: string;
   eventType: string;
   payload: Record<string, unknown>;
+  schemaVersion?: number;
   tenantId: string;
 }
 

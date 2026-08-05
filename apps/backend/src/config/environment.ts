@@ -13,6 +13,7 @@ type OcppAuthMode = 'basic' | 'none';
 type DuplicateConnectionPolicy = 'replace' | 'reject';
 export type PaymentsMode = 'disabled' | 'mock' | 'sandbox' | 'production';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+export type EventBusDriver = 'in-memory' | 'redis-streams';
 
 type EnvironmentSource = Readonly<Record<string, string | undefined>>;
 
@@ -29,6 +30,7 @@ export interface Environment {
   csrfSecret: RotatingSecret;
   databaseUrl: string;
   defaultTenantSlug: string;
+  eventBusDriver: EventBusDriver;
   gracefulShutdownTimeoutMs: number;
   healthCheckTimeoutMs: number;
   historyCursorSecret: string;
@@ -54,6 +56,14 @@ export interface Environment {
   ocppPort: number;
   otelExporterOtlpTracesEndpoint?: string;
   otelServiceName: string;
+  outboxBaseBackoffMs: number;
+  outboxBatchSize: number;
+  outboxLeaseMs: number;
+  outboxMaxAttempts: number;
+  outboxMaxBackoffMs: number;
+  outboxPollIntervalMs: number;
+  outboxStreamKey: string;
+  outboxStreamMaxLength: number;
   outboxWorkerEnabled: boolean;
   paymentReconciliationEnabled: boolean;
   paymentReconciliationIntervalMs: number;
@@ -218,6 +228,13 @@ function payloadLimit(value: string | undefined): string {
   }
   return selected;
 }
+function redisKey(value: string | undefined, fallback: string, name: string): string {
+  const selected = value?.trim() || fallback;
+  if (selected.length > 128 || !/^[A-Za-z0-9:._-]+$/.test(selected)) {
+    throw new Error(`${name} must be a bounded Redis key.`);
+  }
+  return selected;
+}
 
 export function loadEnvironment(source: EnvironmentSource = process.env): Environment {
   const nodeEnv = oneOf<AppEnvironment>(
@@ -362,6 +379,35 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     throw new Error('TRUST_PROXY_HOPS must be explicitly configured in staging and production.');
   }
 
+  const outboxWorkerEnabled = booleanValue(
+    source.OUTBOX_WORKER_ENABLED,
+    false,
+    'OUTBOX_WORKER_ENABLED',
+  );
+  const eventBusDriver = oneOf<EventBusDriver>(
+    source.EVENT_BUS_DRIVER,
+    nodeEnv === 'test' ? 'in-memory' : 'redis-streams',
+    ['in-memory', 'redis-streams'],
+    'EVENT_BUS_DRIVER',
+  );
+  if (deployed && outboxWorkerEnabled && eventBusDriver !== 'redis-streams') {
+    throw new Error('A deployed Outbox worker requires EVENT_BUS_DRIVER=redis-streams.');
+  }
+  const outboxBatchSize = positiveInteger(source.OUTBOX_BATCH_SIZE, 50, 'OUTBOX_BATCH_SIZE');
+  if (outboxBatchSize > 500) throw new Error('OUTBOX_BATCH_SIZE must not exceed 500.');
+  const outboxBaseBackoffMs = positiveInteger(
+    source.OUTBOX_BASE_BACKOFF_MS,
+    1_000,
+    'OUTBOX_BASE_BACKOFF_MS',
+  );
+  const outboxMaxBackoffMs = positiveInteger(
+    source.OUTBOX_MAX_BACKOFF_MS,
+    5 * 60_000,
+    'OUTBOX_MAX_BACKOFF_MS',
+  );
+  if (outboxBaseBackoffMs > outboxMaxBackoffMs) {
+    throw new Error('OUTBOX_BASE_BACKOFF_MS must not exceed OUTBOX_MAX_BACKOFF_MS.');
+  }
   return {
     appVersion: source.APP_VERSION ?? '0.1.0-dev',
     backendInternalUrl: requiredUrl(
@@ -390,6 +436,7 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       deployed,
     ),
     defaultTenantSlug: source.DEFAULT_TENANT_SLUG ?? 'solis',
+    eventBusDriver,
     gracefulShutdownTimeoutMs: positiveInteger(
       source.GRACEFUL_SHUTDOWN_TIMEOUT_MS,
       30_000,
@@ -453,7 +500,23 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     ocppPort: positiveInteger(source.OCPP_PORT, 9000, 'OCPP_PORT'),
     otelExporterOtlpTracesEndpoint,
     otelServiceName: source.OTEL_SERVICE_NAME?.trim() || 'solis-backend',
-    outboxWorkerEnabled: booleanValue(source.OUTBOX_WORKER_ENABLED, false, 'OUTBOX_WORKER_ENABLED'),
+    outboxBaseBackoffMs,
+    outboxBatchSize,
+    outboxLeaseMs: positiveInteger(source.OUTBOX_LEASE_MS, 30_000, 'OUTBOX_LEASE_MS'),
+    outboxMaxAttempts: positiveInteger(source.OUTBOX_MAX_ATTEMPTS, 8, 'OUTBOX_MAX_ATTEMPTS'),
+    outboxMaxBackoffMs,
+    outboxPollIntervalMs: positiveInteger(
+      source.OUTBOX_POLL_INTERVAL_MS,
+      1_000,
+      'OUTBOX_POLL_INTERVAL_MS',
+    ),
+    outboxStreamKey: redisKey(source.OUTBOX_STREAM_KEY, 'solis:outbox:v1', 'OUTBOX_STREAM_KEY'),
+    outboxStreamMaxLength: positiveInteger(
+      source.OUTBOX_STREAM_MAX_LENGTH,
+      100_000,
+      'OUTBOX_STREAM_MAX_LENGTH',
+    ),
+    outboxWorkerEnabled,
     paymentReconciliationEnabled: booleanValue(
       source.PAYMENT_RECONCILIATION_ENABLED,
       false,

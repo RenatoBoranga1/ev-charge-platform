@@ -207,8 +207,10 @@ enum PaymentReconciliationStatus {
 
 enum OutboxStatus {
   PENDING
+  PROCESSING
   PUBLISHED
   FAILED
+  DEAD_LETTER
 }
 
 enum ChargerProtocol {
@@ -290,6 +292,7 @@ model Tenant {
   stations               Station[]
   auditLogs              AuditLog[]
   outboxEvents           OutboxEvent[]
+  processedEvents        ProcessedEvent[]
   ledgerAccounts         LedgerAccount[]
   ledgerTransactions     LedgerTransaction[]
   wallets                Wallet[]
@@ -306,36 +309,36 @@ model Tenant {
   tariffVersions         TariffVersion[]
   remoteCommands         RemoteCommand[]
 
-  version                Int                     @default(1)
+  version Int @default(1)
 
   @@index([deletedAt])
   @@map("tenants")
 }
 
 model User {
-  id                         String             @id @default(uuid()) @db.Uuid
-  tenantId                   String             @map("tenant_id") @db.Uuid
-  tenant                     Tenant             @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  id                         String                   @id @default(uuid()) @db.Uuid
+  tenantId                   String                   @map("tenant_id") @db.Uuid
+  tenant                     Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   email                      String
-  passwordHash               String             @map("password_hash")
-  role                       UserRole           @default(DRIVER)
+  passwordHash               String                   @map("password_hash")
+  role                       UserRole                 @default(DRIVER)
   name                       String
-  firstName                  String?            @map("first_name")
-  lastName                   String?            @map("last_name")
+  firstName                  String?                  @map("first_name")
+  lastName                   String?                  @map("last_name")
   phone                      String?
-  avatarUrl                  String?            @map("avatar_url")
+  avatarUrl                  String?                  @map("avatar_url")
   city                       String?
   state                      String?
-  country                    String             @default("BR")
-  language                   String             @default("pt-BR")
-  theme                      ProfileTheme       @default(SYSTEM)
+  country                    String                   @default("BR")
+  language                   String                   @default("pt-BR")
+  theme                      ProfileTheme             @default(SYSTEM)
   preferences                Json?
-  notificationPreferences    Json?              @map("notification_preferences")
-  privacyPreferences         Json?              @map("privacy_preferences")
-  accountDeletionRequestedAt DateTime?          @map("account_deletion_requested_at")
-  totalEnergyKwh             Decimal            @default(0) @map("total_energy_kwh") @db.Decimal(12, 3)
-  avoidedCo2Kg               Decimal            @default(0) @map("avoided_co2_kg") @db.Decimal(12, 3)
-  estimatedSavings           Decimal            @default(0) @map("estimated_savings") @db.Decimal(12, 2)
+  notificationPreferences    Json?                    @map("notification_preferences")
+  privacyPreferences         Json?                    @map("privacy_preferences")
+  accountDeletionRequestedAt DateTime?                @map("account_deletion_requested_at")
+  totalEnergyKwh             Decimal                  @default(0) @map("total_energy_kwh") @db.Decimal(12, 3)
+  avoidedCo2Kg               Decimal                  @default(0) @map("avoided_co2_kg") @db.Decimal(12, 3)
+  estimatedSavings           Decimal                  @default(0) @map("estimated_savings") @db.Decimal(12, 2)
   refreshTokens              RefreshToken[]
   vehicles                   Vehicle[]
   reservations               Reservation[]
@@ -346,18 +349,18 @@ model User {
   receipts                   Receipt[]
   autoRechargeRules          AutoRechargeRule[]
   auditLogs                  AuditLog[]
-  createdAt                  DateTime           @default(now()) @map("created_at")
-  operatorMemberships       OperatorMembership[]
-  remoteCommandsCreated     RemoteCommand[]       @relation("RemoteCommandCreator")
-  operatorRolesAssigned     OperatorRoleAssignment[] @relation("OperatorRoleAssigner")
-  tariffVersionsCreated     TariffVersion[]          @relation("TariffVersionCreator")
-  isBlocked                 Boolean               @default(false) @map("is_blocked")
-  blockedAt                 DateTime?             @map("blocked_at")
-  blockedReason             String?               @map("blocked_reason")
+  createdAt                  DateTime                 @default(now()) @map("created_at")
+  operatorMemberships        OperatorMembership[]
+  remoteCommandsCreated      RemoteCommand[]          @relation("RemoteCommandCreator")
+  operatorRolesAssigned      OperatorRoleAssignment[] @relation("OperatorRoleAssigner")
+  tariffVersionsCreated      TariffVersion[]          @relation("TariffVersionCreator")
+  isBlocked                  Boolean                  @default(false) @map("is_blocked")
+  blockedAt                  DateTime?                @map("blocked_at")
+  blockedReason              String?                  @map("blocked_reason")
 
-  updatedAt                  DateTime           @updatedAt @map("updated_at")
-  deletedAt                  DateTime?          @map("deleted_at")
-  version                    Int                @default(1)
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+  version   Int       @default(1)
 
   @@unique([tenantId, email])
   @@index([tenantId, deletedAt])
@@ -541,27 +544,27 @@ model Connector {
 }
 
 model Tariff {
-  id               String            @id @default(uuid()) @db.Uuid
-  stationId        String            @map("station_id") @db.Uuid
-  station          Station           @relation(fields: [stationId], references: [id], onDelete: Cascade)
-  operatorId       String            @map("operator_id") @db.Uuid
-  operator         Operator          @relation(fields: [operatorId], references: [id], onDelete: Restrict)
-  name             String
-  currency         String            @default("BRL")
-  pricePerKwh      Decimal           @map("price_per_kwh") @db.Decimal(10, 4)
-  activationFee    Decimal           @default(0) @map("activation_fee") @db.Decimal(10, 2)
-  parkingFeeHour   Decimal           @default(0) @map("parking_fee_hour") @db.Decimal(10, 2)
-  validFrom        DateTime          @default(now()) @map("valid_from")
-  validUntil       DateTime?         @map("valid_until")
-  chargingSessions ChargingSession[]
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
-  deletedAt        DateTime?         @map("deleted_at")
+  id                String                  @id @default(uuid()) @db.Uuid
+  stationId         String                  @map("station_id") @db.Uuid
+  station           Station                 @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  operatorId        String                  @map("operator_id") @db.Uuid
+  operator          Operator                @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  name              String
+  currency          String                  @default("BRL")
+  pricePerKwh       Decimal                 @map("price_per_kwh") @db.Decimal(10, 4)
+  activationFee     Decimal                 @default(0) @map("activation_fee") @db.Decimal(10, 2)
+  parkingFeeHour    Decimal                 @default(0) @map("parking_fee_hour") @db.Decimal(10, 2)
+  validFrom         DateTime                @default(now()) @map("valid_from")
+  validUntil        DateTime?               @map("valid_until")
+  chargingSessions  ChargingSession[]
+  createdAt         DateTime                @default(now()) @map("created_at")
+  updatedAt         DateTime                @updatedAt @map("updated_at")
+  deletedAt         DateTime?               @map("deleted_at")
   publicationStatus TariffPublicationStatus @default(PUBLISHED) @map("publication_status")
   publishedAt       DateTime?               @default(now()) @map("published_at")
   archivedAt        DateTime?               @map("archived_at")
   versions          TariffVersion[]
-  version          Int               @default(1)
+  version           Int                     @default(1)
 
   @@index([stationId, validFrom, validUntil])
   @@index([operatorId, deletedAt])
@@ -992,25 +995,25 @@ model PaymentReconciliation {
 }
 
 model OperatorMembership {
-  id                    String                   @id @default(uuid()) @db.Uuid
-  tenantId              String                   @map("tenant_id") @db.Uuid
-  tenant                Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  userId                String?                  @map("user_id") @db.Uuid
-  user                  User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  email                 String
-  displayName           String                   @map("display_name")
-  status                OperatorMembershipStatus @default(INVITED)
-  invitationTokenHash   String?                  @unique @map("invitation_token_hash")
-  invitedAt             DateTime                 @default(now()) @map("invited_at")
-  invitationExpiresAt   DateTime?                @map("invitation_expires_at")
-  acceptedAt            DateTime?                @map("accepted_at")
-  disabledAt            DateTime?                @map("disabled_at")
-  disabledReason        String?                  @map("disabled_reason")
-  roleAssignments       OperatorRoleAssignment[]
-  createdAt             DateTime                 @default(now()) @map("created_at")
-  updatedAt             DateTime                 @updatedAt @map("updated_at")
-  deletedAt             DateTime?                @map("deleted_at")
-  version               Int                      @default(1)
+  id                  String                   @id @default(uuid()) @db.Uuid
+  tenantId            String                   @map("tenant_id") @db.Uuid
+  tenant              Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId              String?                  @map("user_id") @db.Uuid
+  user                User?                    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  email               String
+  displayName         String                   @map("display_name")
+  status              OperatorMembershipStatus @default(INVITED)
+  invitationTokenHash String?                  @unique @map("invitation_token_hash")
+  invitedAt           DateTime                 @default(now()) @map("invited_at")
+  invitationExpiresAt DateTime?                @map("invitation_expires_at")
+  acceptedAt          DateTime?                @map("accepted_at")
+  disabledAt          DateTime?                @map("disabled_at")
+  disabledReason      String?                  @map("disabled_reason")
+  roleAssignments     OperatorRoleAssignment[]
+  createdAt           DateTime                 @default(now()) @map("created_at")
+  updatedAt           DateTime                 @updatedAt @map("updated_at")
+  deletedAt           DateTime?                @map("deleted_at")
+  version             Int                      @default(1)
 
   @@unique([tenantId, email])
   @@unique([tenantId, userId])
@@ -1095,15 +1098,15 @@ model RemoteCommand {
 }
 
 model AuditLog {
-  id            String   @id @default(uuid()) @db.Uuid
-  tenantId      String   @map("tenant_id") @db.Uuid
-  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  userId        String?  @map("user_id") @db.Uuid
-  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id            String       @id @default(uuid()) @db.Uuid
+  tenantId      String       @map("tenant_id") @db.Uuid
+  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId        String?      @map("user_id") @db.Uuid
+  user          User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
   action        String
-  entityType    String   @map("entity_type")
-  entityId      String?  @map("entity_id")
-  correlationId String?  @map("correlation_id")
+  entityType    String       @map("entity_type")
+  entityId      String?      @map("entity_id")
+  correlationId String?      @map("correlation_id")
   before        Json?
   after         Json?
   actorType     String       @default("USER") @map("actor_type")
@@ -1112,7 +1115,7 @@ model AuditLog {
   justification String?
   outcome       AuditOutcome @default(SUCCESS)
   result        Json?
-  createdAt     DateTime @default(now()) @map("created_at")
+  createdAt     DateTime     @default(now()) @map("created_at")
 
   @@index([tenantId, entityType, entityId, createdAt])
   @@index([correlationId])
@@ -1126,15 +1129,37 @@ model OutboxEvent {
   aggregateType String       @map("aggregate_type")
   aggregateId   String       @map("aggregate_id")
   eventType     String       @map("event_type")
+  schemaVersion Int          @default(1) @map("schema_version")
   payload       Json
+  correlationId String?      @map("correlation_id")
   status        OutboxStatus @default(PENDING)
   occurredAt    DateTime     @default(now()) @map("occurred_at")
+  availableAt   DateTime     @default(now()) @map("available_at")
+  lockedAt      DateTime?    @map("locked_at")
+  lockedBy      String?      @map("locked_by")
+  lockExpiresAt DateTime?    @map("lock_expires_at")
   publishedAt   DateTime?    @map("published_at")
   attempts      Int          @default(0)
   lastError     String?      @map("last_error")
   createdAt     DateTime     @default(now()) @map("created_at")
 
-  @@index([status, occurredAt])
+  @@index([status, availableAt, occurredAt])
+  @@index([lockedBy, lockExpiresAt])
   @@index([tenantId, aggregateType, aggregateId])
   @@map("outbox_events")
+}
+
+model ProcessedEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  consumerName String   @map("consumer_name")
+  eventId      String   @map("event_id") @db.Uuid
+  payloadHash  String   @map("payload_hash") @db.Char(64)
+  result       Json?
+  processedAt  DateTime @default(now()) @map("processed_at")
+
+  @@unique([consumerName, eventId])
+  @@index([tenantId, processedAt])
+  @@map("processed_events")
 }

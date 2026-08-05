@@ -219,6 +219,47 @@ describe('loadEnvironment', () => {
       }).tracingSampleRatio,
     ).toBe(0.25);
   });
+  it('validates the Outbox worker and bounded Redis event bus configuration', () => {
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        EVENT_BUS_DRIVER: 'in-memory',
+        OUTBOX_WORKER_ENABLED: 'true',
+      }),
+    ).toThrow('A deployed Outbox worker requires EVENT_BUS_DRIVER=redis-streams.');
+    expect(() => loadEnvironment({ OUTBOX_BATCH_SIZE: '501' })).toThrow(
+      'OUTBOX_BATCH_SIZE must not exceed 500.',
+    );
+    expect(() =>
+      loadEnvironment({ OUTBOX_BASE_BACKOFF_MS: '2000', OUTBOX_MAX_BACKOFF_MS: '1000' }),
+    ).toThrow('OUTBOX_BASE_BACKOFF_MS must not exceed OUTBOX_MAX_BACKOFF_MS.');
+    expect(() => loadEnvironment({ OUTBOX_STREAM_KEY: 'unsafe key' })).toThrow(
+      'OUTBOX_STREAM_KEY must be a bounded Redis key.',
+    );
+
+    const configured = loadEnvironment({
+      EVENT_BUS_DRIVER: 'in-memory',
+      NODE_ENV: 'test',
+      OUTBOX_BASE_BACKOFF_MS: '250',
+      OUTBOX_BATCH_SIZE: '25',
+      OUTBOX_LEASE_MS: '12000',
+      OUTBOX_MAX_ATTEMPTS: '5',
+      OUTBOX_MAX_BACKOFF_MS: '5000',
+      OUTBOX_POLL_INTERVAL_MS: '500',
+      OUTBOX_STREAM_MAX_LENGTH: '20000',
+    });
+    expect(configured).toMatchObject({
+      eventBusDriver: 'in-memory',
+      outboxBaseBackoffMs: 250,
+      outboxBatchSize: 25,
+      outboxLeaseMs: 12000,
+      outboxMaxAttempts: 5,
+      outboxMaxBackoffMs: 5000,
+      outboxPollIntervalMs: 500,
+      outboxStreamKey: 'solis:outbox:v1',
+      outboxStreamMaxLength: 20000,
+    });
+  });
   it('validates booleans, integers, money and payload units', () => {
     expect(() => loadEnvironment({ METRICS_ENABLED: 'yes' })).toThrow(
       'METRICS_ENABLED must be true or false.',
