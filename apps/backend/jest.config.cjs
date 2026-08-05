@@ -22,6 +22,8 @@ module.exports = {
     'src/admin/access/csrf-token.ts',
     'src/charging-history/history-cursor.ts',
     'src/config/**/*.ts',
+    'src/distributed/charge-point-ownership.service.ts',
+    'src/distributed/instance-registry.service.ts',
     'src/admin/access/admin-auth.service.ts',
     'src/admin/access/admin-permission.guard.ts',
     'src/admin/audit/admin-audit.service.ts',

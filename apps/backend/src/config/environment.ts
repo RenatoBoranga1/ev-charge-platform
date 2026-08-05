@@ -37,6 +37,8 @@ export interface Environment {
   historyCursorSecrets: RotatingSecret;
   httpPayloadLimit: string;
   instanceId: string;
+  instanceRegistryHeartbeatMs: number;
+  instanceRegistryTtlMs: number;
   jwtAccessSecret: string;
   jwtAccessSecrets: RotatingSecret;
   jwtAccessTtl: string;
@@ -54,6 +56,8 @@ export interface Environment {
   ocppMaxPayloadBytes: number;
   ocppMessageRateLimit: number;
   ocppPort: number;
+  ocppOwnershipHeartbeatMs: number;
+  ocppOwnershipLeaseMs: number;
   otelExporterOtlpTracesEndpoint?: string;
   otelServiceName: string;
   outboxBaseBackoffMs: number;
@@ -408,6 +412,32 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
   if (outboxBaseBackoffMs > outboxMaxBackoffMs) {
     throw new Error('OUTBOX_BASE_BACKOFF_MS must not exceed OUTBOX_MAX_BACKOFF_MS.');
   }
+  const instanceRegistryHeartbeatMs = positiveInteger(
+    source.INSTANCE_REGISTRY_HEARTBEAT_MS,
+    10_000,
+    'INSTANCE_REGISTRY_HEARTBEAT_MS',
+  );
+  const instanceRegistryTtlMs = positiveInteger(
+    source.INSTANCE_REGISTRY_TTL_MS,
+    30_000,
+    'INSTANCE_REGISTRY_TTL_MS',
+  );
+  if (instanceRegistryTtlMs < instanceRegistryHeartbeatMs * 2) {
+    throw new Error('INSTANCE_REGISTRY_TTL_MS must be at least twice INSTANCE_REGISTRY_HEARTBEAT_MS.');
+  }
+  const ocppOwnershipHeartbeatMs = positiveInteger(
+    source.OCPP_OWNERSHIP_HEARTBEAT_MS,
+    10_000,
+    'OCPP_OWNERSHIP_HEARTBEAT_MS',
+  );
+  const ocppOwnershipLeaseMs = positiveInteger(
+    source.OCPP_OWNERSHIP_LEASE_MS,
+    30_000,
+    'OCPP_OWNERSHIP_LEASE_MS',
+  );
+  if (ocppOwnershipLeaseMs < ocppOwnershipHeartbeatMs * 2) {
+    throw new Error('OCPP_OWNERSHIP_LEASE_MS must be at least twice OCPP_OWNERSHIP_HEARTBEAT_MS.');
+  }
   return {
     appVersion: source.APP_VERSION ?? '0.1.0-dev',
     backendInternalUrl: requiredUrl(
@@ -451,6 +481,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     historyCursorSecrets,
     httpPayloadLimit: payloadLimit(source.HTTP_PAYLOAD_LIMIT),
     instanceId: source.INSTANCE_ID?.trim() || randomUUID(),
+    instanceRegistryHeartbeatMs,
+    instanceRegistryTtlMs,
     jwtAccessSecret: jwtAccessSecrets.current.value,
     jwtAccessSecrets,
     jwtAccessTtl: source.JWT_ACCESS_TTL ?? '15m',
@@ -498,6 +530,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       'OCPP_MESSAGE_RATE_LIMIT',
     ),
     ocppPort: positiveInteger(source.OCPP_PORT, 9000, 'OCPP_PORT'),
+    ocppOwnershipHeartbeatMs,
+    ocppOwnershipLeaseMs,
     otelExporterOtlpTracesEndpoint,
     otelServiceName: source.OTEL_SERVICE_NAME?.trim() || 'solis-backend',
     outboxBaseBackoffMs,

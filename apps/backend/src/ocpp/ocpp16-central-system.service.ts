@@ -25,6 +25,10 @@ import { ChargerEventRelay } from '../charging/gateway/charger-event-relay';
 import { SafeLogger } from '../common/safe-logger';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import {
+  type ChargePointOwnership,
+  ChargePointOwnershipService,
+} from '../distributed/charge-point-ownership.service';
 import { applicationMetrics } from '../observability/metrics/prometheus-metrics.service';
 import { operationTracer } from '../observability/tracing/operation-tracer';
 import {
@@ -57,12 +61,15 @@ interface ConnectionContext {
   lastActivityAt: number;
   messagesInWindow: number;
   ocppEnabled: boolean;
+  ownership: ChargePointOwnership;
   processing: Promise<void>;
   rateWindowStartedAt: number;
 }
 
 interface ActiveConnection {
   context: ConnectionContext;
+  ownershipRenewing: boolean;
+  ownershipTimer?: NodeJS.Timeout;
   socket: WebSocket;
 }
 
@@ -133,6 +140,7 @@ export class Ocpp16CentralSystemService
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: ChargerEventRelay,
+    private readonly ownership: ChargePointOwnershipService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -388,15 +396,33 @@ export class Ocpp16CentralSystemService
       where: { deletedAt: null, ocppIdentity: identity, protocol: ChargerProtocol.OCPP16 },
     });
     if (!chargePoint) throw new UpgradeRejection(404, 'Unknown charge point.');
-    if (environment.ocppDuplicateConnectionPolicy === 'reject' && this.isConnected(identity)) {
-      throw new UpgradeRejection(409, 'Charge point is already connected.');
-    }
     if (environment.ocppAuthMode === 'basic') {
       await this.verifyBasicAuthentication(
         request.headers.authorization,
         identity,
         chargePoint.ocppAuthSecretHash,
       );
+    }
+
+    let acquired;
+    try {
+      acquired = await this.ownership.acquire(
+        {
+          chargePointId: chargePoint.id,
+          chargePointIdentity: identity,
+          connectionId: randomUUID(),
+        },
+        environment.ocppDuplicateConnectionPolicy,
+      );
+    } catch (error) {
+      this.log('error', 'ocpp.ownership.acquire_failed', undefined, {
+        chargePointId: chargePoint.id,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      throw new UpgradeRejection(503, 'Connection ownership is unavailable.');
+    }
+    if (acquired.outcome === 'REJECTED') {
+      throw new UpgradeRejection(409, 'Charge point is already connected.');
     }
 
     const now = Date.now();
@@ -407,6 +433,7 @@ export class Ocpp16CentralSystemService
       lastActivityAt: now,
       messagesInWindow: 0,
       ocppEnabled: chargePoint.ocppEnabled,
+      ownership: acquired.ownership,
       processing: Promise.resolve(),
       rateWindowStartedAt: now,
     };
@@ -443,7 +470,10 @@ export class Ocpp16CentralSystemService
     }
 
     const existing = this.connections.get(context.identity);
-    this.connections.set(context.identity, { context, socket });
+    if (existing?.ownershipTimer) clearInterval(existing.ownershipTimer);
+    const active: ActiveConnection = { context, ownershipRenewing: false, socket };
+    this.connections.set(context.identity, active);
+    this.startOwnershipHeartbeat(active);
     if (existing && existing.socket !== socket) {
       existing.socket.close(4001, 'Replaced by a newer connection');
     }
@@ -468,14 +498,7 @@ export class Ocpp16CentralSystemService
       this.log('warn', 'ocpp.connection.error', context, { errorName: error.name });
     });
 
-    void this.prisma.chargePoint.update({
-      data: {
-        connectionStatus: ChargePointConnectionStatus.CONNECTED,
-        lastSeenAt: new Date(),
-        version: { increment: 1 },
-      },
-      where: { id: context.chargePointId },
-    });
+    context.processing = this.persistConnected(context, socket);
     this.log('info', 'ocpp.connection.opened', context);
   }
 
@@ -1121,24 +1144,139 @@ export class Ocpp16CentralSystemService
     pending.resolve(meterStopWh);
   }
 
+  private async persistConnected(
+    context: ConnectionContext,
+    socket: WebSocket,
+  ): Promise<void> {
+    try {
+      const fencingToken = BigInt(context.ownership.fencingToken);
+      const persisted = await this.prisma.chargePoint.updateMany({
+        data: {
+          connectionFencingToken: fencingToken,
+          connectionInstanceId: context.ownership.instanceId,
+          connectionLeaseExpiresAt: new Date(context.ownership.leaseExpiresAt),
+          connectionOwnerId: context.ownership.connectionId,
+          connectionStatus: ChargePointConnectionStatus.CONNECTED,
+          lastSeenAt: new Date(),
+          version: { increment: 1 },
+        },
+        where: {
+          id: context.chargePointId,
+          OR: [
+            { connectionFencingToken: { lt: fencingToken } },
+            { connectionOwnerId: context.ownership.connectionId },
+          ],
+        },
+      });
+      if (persisted.count !== 1) {
+        this.log('warn', 'ocpp.connection.persist_fenced', context);
+        socket.close(4002, 'Connection ownership superseded');
+      }
+    } catch (error) {
+      this.log('error', 'ocpp.connection.persist_failed', context, {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      socket.terminate();
+    }
+  }
+  private startOwnershipHeartbeat(connection: ActiveConnection): void {
+    connection.ownershipTimer = setInterval(() => {
+      void this.renewOwnership(connection);
+    }, environment.ocppOwnershipHeartbeatMs);
+    connection.ownershipTimer.unref();
+  }
+
+  private async renewOwnership(connection: ActiveConnection): Promise<void> {
+    if (this.connections.get(connection.context.identity)?.socket !== connection.socket) {
+      if (connection.ownershipTimer) clearInterval(connection.ownershipTimer);
+      return;
+    }
+    if (connection.ownershipRenewing) return;
+    connection.ownershipRenewing = true;
+    try {
+      const renewed = await this.ownership.renew(connection.context.ownership);
+      if (!renewed) {
+        if (connection.ownershipTimer) clearInterval(connection.ownershipTimer);
+        connection.ownershipTimer = undefined;
+        this.log('warn', 'ocpp.ownership.lost', connection.context);
+        connection.socket.close(4002, 'Connection ownership lost');
+        return;
+      }
+      connection.context.ownership = renewed;
+      await this.prisma.chargePoint.updateMany({
+        data: { connectionLeaseExpiresAt: new Date(renewed.leaseExpiresAt) },
+        where: {
+          connectionFencingToken: BigInt(renewed.fencingToken),
+          connectionOwnerId: renewed.connectionId,
+          id: connection.context.chargePointId,
+        },
+      });
+    } catch (error) {
+      const leaseExpired =
+        Date.now() >= Date.parse(connection.context.ownership.leaseExpiresAt);
+      this.log(leaseExpired ? 'error' : 'warn', 'ocpp.ownership.renew_failed', connection.context, {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        leaseExpired,
+      });
+      if (leaseExpired) connection.socket.terminate();
+    } finally {
+      connection.ownershipRenewing = false;
+    }
+  }
+
   private async handleDisconnect(
     context: ConnectionContext,
     socket: WebSocket,
   ): Promise<void> {
-    if (this.connections.get(context.identity)?.socket !== socket) return;
+    const active = this.connections.get(context.identity);
+    if (active?.socket !== socket) return;
     this.connections.delete(context.identity);
-    await this.prisma.chargePoint.update({
+    if (active.ownershipTimer) clearInterval(active.ownershipTimer);
+    await context.processing;
+
+    let released: boolean;
+    try {
+      released = await this.ownership.release(context.ownership);
+    } catch (error) {
+      this.log('error', 'ocpp.ownership.release_failed', context, {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return;
+    }
+    if (!released) {
+      this.log('info', 'ocpp.connection.close_ignored_for_stale_owner', context);
+      return;
+    }
+
+    const disconnected = await this.prisma.chargePoint.updateMany({
       data: {
+        connectionLeaseExpiresAt: new Date(context.ownership.leaseExpiresAt),
         connectionStatus: ChargePointConnectionStatus.DISCONNECTED,
         lastSeenAt: new Date(),
         status: StationStatus.OFFLINE,
         version: { increment: 1 },
       },
-      where: { id: context.chargePointId },
+      where: {
+        connectionFencingToken: BigInt(context.ownership.fencingToken),
+        connectionOwnerId: context.ownership.connectionId,
+        id: context.chargePointId,
+      },
     });
+    if (disconnected.count !== 1) {
+      this.log('info', 'ocpp.connection.close_fenced_by_new_owner', context);
+      return;
+    }
     await this.prisma.connector.updateMany({
       data: { status: ConnectorStatus.OFFLINE, version: { increment: 1 } },
-      where: { evse: { chargePointId: context.chargePointId } },
+      where: {
+        evse: {
+          chargePoint: {
+            connectionFencingToken: BigInt(context.ownership.fencingToken),
+            connectionOwnerId: context.ownership.connectionId,
+            id: context.chargePointId,
+          },
+        },
+      },
     });
     const recoverable = await this.prisma.ocppTransaction.findMany({
       where: {
@@ -1245,4 +1383,4 @@ export class Ocpp16CentralSystemService
       ...details,
     });
   }
-}
+}

@@ -260,6 +260,35 @@ describe('loadEnvironment', () => {
       outboxStreamMaxLength: 20000,
     });
   });
+  it('validates distributed registry and ownership lease windows', () => {
+    expect(() =>
+      loadEnvironment({
+        INSTANCE_REGISTRY_HEARTBEAT_MS: '1000',
+        INSTANCE_REGISTRY_TTL_MS: '1999',
+      }),
+    ).toThrow('INSTANCE_REGISTRY_TTL_MS must be at least twice');
+    expect(() =>
+      loadEnvironment({
+        OCPP_OWNERSHIP_HEARTBEAT_MS: '1000',
+        OCPP_OWNERSHIP_LEASE_MS: '1999',
+      }),
+    ).toThrow('OCPP_OWNERSHIP_LEASE_MS must be at least twice');
+
+    expect(
+      loadEnvironment({
+        INSTANCE_REGISTRY_HEARTBEAT_MS: '5000',
+        INSTANCE_REGISTRY_TTL_MS: '15000',
+        OCPP_OWNERSHIP_HEARTBEAT_MS: '4000',
+        OCPP_OWNERSHIP_LEASE_MS: '12000',
+      }),
+    ).toMatchObject({
+      instanceRegistryHeartbeatMs: 5000,
+      instanceRegistryTtlMs: 15000,
+      ocppOwnershipHeartbeatMs: 4000,
+      ocppOwnershipLeaseMs: 12000,
+    });
+  });
+
   it('validates booleans, integers, money and payload units', () => {
     expect(() => loadEnvironment({ METRICS_ENABLED: 'yes' })).toThrow(
       'METRICS_ENABLED must be true or false.',

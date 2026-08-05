@@ -15,6 +15,7 @@ import { RequestLoggingMiddleware } from './common/request-logging.middleware';
 import { ConnectorsModule } from './connectors/connectors.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
+import { DistributedModule } from './distributed/distributed.module';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './observability/metrics/metrics.module';
 import { TracingModule } from './observability/tracing/tracing.module';
@@ -38,6 +39,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     TracingModule,
     RuntimeModule,
     RedisModule,
+    DistributedModule,
     DashboardModule,
     AdminModule,
     OutboxModule,

@@ -12,6 +12,8 @@ import {
 } from '../src/charging/gateway/charger-event-relay';
 import { environment } from '../src/config/environment';
 import { PrismaService } from '../src/database/prisma.service';
+import { ChargePointOwnershipService } from '../src/distributed/charge-point-ownership.service';
+import { RedisService } from '../src/redis/redis.service';
 import { Ocpp16CentralSystemService } from '../src/ocpp/ocpp16-central-system.service';
 
 type TestFrame = unknown[];
@@ -140,8 +142,10 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     vehicle: 'f2a7441f-e197-44df-8e90-aa21d643fa37',
   };
   const prisma = new PrismaService();
+  const redis = new RedisService();
   const relay = new ChargerEventRelay();
-  const service = new Ocpp16CentralSystemService(prisma, relay);
+  const ownership = new ChargePointOwnershipService(redis);
+  const service = new Ocpp16CentralSystemService(prisma, relay, ownership);
   const clients: TestChargePoint[] = [];
   const receivedEvents: ChargerEvent[] = [];
   let port: number;
@@ -149,6 +153,20 @@ describeDatabase('OCPP 1.6J central system integration', () => {
 
   beforeAll(async () => {
     await prisma.$connect();
+    await redis.onModuleInit();
+    await redis.client.del(
+      'solis:ocpp:owner:SOLIS-OCPP-001',
+      'solis:ocpp:fence:SOLIS-OCPP-001',
+    );
+    await prisma.chargePoint.update({
+      data: {
+        connectionFencingToken: 0n,
+        connectionInstanceId: null,
+        connectionLeaseExpiresAt: null,
+        connectionOwnerId: null,
+      },
+      where: { id: ids.chargePoint },
+    });
     port = await service.listen(0);
     unsubscribe = relay.subscribe((event) => {
       receivedEvents.push(event);
@@ -187,6 +205,20 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     await prisma.chargingSession.deleteMany({
       where: { idempotencyKey: { startsWith: 'ocpp-test-' } },
     });
+    await redis.client.del(
+      'solis:ocpp:owner:SOLIS-OCPP-001',
+      'solis:ocpp:fence:SOLIS-OCPP-001',
+    );
+    await prisma.chargePoint.update({
+      data: {
+        connectionFencingToken: 0n,
+        connectionInstanceId: null,
+        connectionLeaseExpiresAt: null,
+        connectionOwnerId: null,
+      },
+      where: { id: ids.chargePoint },
+    });
+    await redis.onModuleDestroy();
     await prisma.$disconnect();
   });
 
@@ -756,4 +788,4 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     });
     expect(statusCode).toBe(401);
   });
-});
+});

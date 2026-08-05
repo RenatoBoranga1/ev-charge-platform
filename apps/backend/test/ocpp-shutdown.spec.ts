@@ -2,6 +2,7 @@ import type WebSocket from 'ws';
 
 import { ChargerEventRelay } from '../src/charging/gateway/charger-event-relay';
 import { PrismaService } from '../src/database/prisma.service';
+import type { ChargePointOwnershipService } from '../src/distributed/charge-point-ownership.service';
 import { Ocpp16CentralSystemService } from '../src/ocpp/ocpp16-central-system.service';
 
 interface PendingHarness {
@@ -38,6 +39,7 @@ describe('Ocpp16CentralSystemService shutdown', () => {
     const service = new Ocpp16CentralSystemService(
       {} as PrismaService,
       new ChargerEventRelay(),
+      {} as ChargePointOwnershipService,
     );
     const harness = service as unknown as ShutdownHarness;
     const firstClose = jest.fn();

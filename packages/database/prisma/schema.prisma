@@ -490,7 +490,11 @@ model ChargePoint {
   ocppEnabled        Boolean                     @default(false) @map("ocpp_enabled")
   ocppAuthSecretHash String?                     @map("ocpp_auth_secret_hash")
   connectionStatus   ChargePointConnectionStatus @default(DISCONNECTED) @map("connection_status")
-  lastSeenAt         DateTime?                   @map("last_seen_at")
+  lastSeenAt              DateTime?                   @map("last_seen_at")
+  connectionOwnerId       String?                     @map("connection_owner_id") @db.VarChar(128)
+  connectionInstanceId    String?                     @map("connection_instance_id") @db.VarChar(128)
+  connectionLeaseExpiresAt DateTime?                   @map("connection_lease_expires_at")
+  connectionFencingToken BigInt                       @default(0) @map("connection_fencing_token")
   evses              Evse[]
   chargingSessions   ChargingSession[]
   ocppTransactions   OcppTransaction[]
@@ -503,6 +507,7 @@ model ChargePoint {
 
   @@unique([stationId, externalCode])
   @@index([stationId, deletedAt])
+  @@index([connectionInstanceId, connectionStatus])
   @@map("charge_points")
 }
 
