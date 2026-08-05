@@ -40,6 +40,7 @@ export interface Environment {
   jwtAccessTtl: string;
   logLevel: LogLevel;
   maximumMoneyMinor: bigint;
+  metricsAuthSecrets?: RotatingSecret;
   metricsEnabled: boolean;
   nodeEnv: AppEnvironment;
   ocppAuthMode: OcppAuthMode;
@@ -51,6 +52,8 @@ export interface Environment {
   ocppMaxPayloadBytes: number;
   ocppMessageRateLimit: number;
   ocppPort: number;
+  otelExporterOtlpTracesEndpoint?: string;
+  otelServiceName: string;
   outboxWorkerEnabled: boolean;
   paymentReconciliationEnabled: boolean;
   paymentReconciliationIntervalMs: number;
@@ -72,6 +75,7 @@ export interface Environment {
   simulatorSecrets: RotatingSecret;
   swaggerEnabled: boolean;
   tracingEnabled: boolean;
+  tracingSampleRatio: number;
   trustProxyHops: number;
 }
 
@@ -83,6 +87,13 @@ function positiveInteger(value: string | undefined, fallback: number, name: stri
   return parsed;
 }
 
+function fraction(value: string | undefined, fallback: number, name: string): number {
+  const parsed = Number(value ?? fallback);
+  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1) {
+    throw new Error(`${name} must be between 0 and 1.`);
+  }
+  return parsed;
+}
 function nonNegativeInteger(value: string | undefined, fallback: number, name: string): number {
   const parsed = Number(value ?? fallback);
   if (!Number.isInteger(parsed) || parsed < 0) {
@@ -217,6 +228,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
   );
   const production = nodeEnv === 'production';
   const deployed = nodeEnv === 'staging' || production;
+  const metricsEnabled = booleanValue(
+    source.METRICS_ENABLED,
+    nodeEnv !== 'test',
+    'METRICS_ENABLED',
+  );
   const secretsProvider = oneOf<'environment' | 'file'>(
     source.SECRETS_PROVIDER,
     'environment',
@@ -260,6 +276,15 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     'development-csrf-secret-change-me-now',
     deployed,
   );
+  const metricsAuthSecrets =
+    metricsEnabled
+      ? requiredSecret(
+          secrets,
+          'METRICS_AUTH_SECRET',
+          'development-metrics-auth-secret-change-me',
+          deployed,
+        )
+      : undefined;
   if (historyCursorSecrets.current.value === jwtAccessSecrets.current.value) {
     throw new Error('HISTORY_CURSOR_SECRET must differ from JWT_ACCESS_SECRET.');
   }
@@ -309,6 +334,25 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     : undefined;
   if (requireTls && (!publicBaseUrl || !publicBaseUrl.startsWith('https://'))) {
     throw new Error('REQUIRE_TLS requires an HTTPS PUBLIC_BASE_URL.');
+  }
+  const tracingEnabled = booleanValue(source.TRACING_ENABLED, false, 'TRACING_ENABLED');
+  const otelExporterOtlpTracesEndpoint = source.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+    ? requiredUrl(
+        source.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
+        '',
+        'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
+        false,
+      )
+    : undefined;
+  if (deployed && tracingEnabled && !otelExporterOtlpTracesEndpoint) {
+    throw new Error('Tracing requires OTEL_EXPORTER_OTLP_TRACES_ENDPOINT when deployed.');
+  }
+  if (
+    deployed &&
+    otelExporterOtlpTracesEndpoint &&
+    !otelExporterOtlpTracesEndpoint.startsWith('https://')
+  ) {
+    throw new Error('Deployed OTLP trace export must use HTTPS.');
   }
   if (deployed && (!cookieSecure || !requireTls)) {
     throw new Error('Staging and production require TLS and Secure cookies.');
@@ -370,7 +414,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       'LOG_LEVEL',
     ),
     maximumMoneyMinor,
-    metricsEnabled: booleanValue(source.METRICS_ENABLED, nodeEnv !== 'test', 'METRICS_ENABLED'),
+    metricsAuthSecrets,
+    metricsEnabled,
     nodeEnv,
     ocppAuthMode,
     ocppCommandTimeoutMs: positiveInteger(
@@ -406,6 +451,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       'OCPP_MESSAGE_RATE_LIMIT',
     ),
     ocppPort: positiveInteger(source.OCPP_PORT, 9000, 'OCPP_PORT'),
+    otelExporterOtlpTracesEndpoint,
+    otelServiceName: source.OTEL_SERVICE_NAME?.trim() || 'solis-backend',
     outboxWorkerEnabled: booleanValue(source.OUTBOX_WORKER_ENABLED, false, 'OUTBOX_WORKER_ENABLED'),
     paymentReconciliationEnabled: booleanValue(
       source.PAYMENT_RECONCILIATION_ENABLED,
@@ -442,7 +489,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     simulatorSecret: simulatorSecrets.current.value,
     simulatorSecrets,
     swaggerEnabled: booleanValue(source.SWAGGER_ENABLED, !deployed, 'SWAGGER_ENABLED'),
-    tracingEnabled: booleanValue(source.TRACING_ENABLED, false, 'TRACING_ENABLED'),
+    tracingEnabled,
+    tracingSampleRatio: fraction(source.TRACING_SAMPLE_RATIO, 0.1, 'TRACING_SAMPLE_RATIO'),
     trustProxyHops,
   };
 }

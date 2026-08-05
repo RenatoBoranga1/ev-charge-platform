@@ -23,6 +23,8 @@ and expired versions fail closed.
 - History cursors may expire quickly; clients recover by restarting pagination.
 - Payment webhook rotation is provider-coordinated and followed by reconciliation.
 - Simulator credentials are valid only where simulator callbacks are permitted.
+- Metrics bearer rotation must update the scraper before the previous version expires; a failed
+  scrape must never cause the endpoint to accept an unknown or expired credential.
 - CSRF tokens expose a key ID and signature, never the secret. Refresh cookies contain opaque,
   rotating tokens; emergency response includes session revocation.
 - OCPP credentials are per device and Argon2-hashed. Disable/disconnect before replacement.

@@ -1,3 +1,4 @@
+import './observability/tracing/instrumentation';
 import 'reflect-metadata';
 
 import { ValidationPipe } from '@nestjs/common';

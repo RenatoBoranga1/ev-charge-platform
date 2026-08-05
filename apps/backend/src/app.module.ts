@@ -16,6 +16,8 @@ import { ConnectorsModule } from './connectors/connectors.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
+import { MetricsModule } from './observability/metrics/metrics.module';
+import { TracingModule } from './observability/tracing/tracing.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
 import { RedisModule } from './redis/redis.module';
@@ -32,6 +34,8 @@ import { VehiclesModule } from './vehicles/vehicles.module';
       throttlers: [{ limit: 120, ttl: 60_000 }],
     }),
     DatabaseModule,
+    MetricsModule,
+    TracingModule,
     RuntimeModule,
     RedisModule,
     DashboardModule,

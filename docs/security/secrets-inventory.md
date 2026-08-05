@@ -11,6 +11,7 @@ committed, logged, returned by endpoints or bundled into frontends.
 | `SIMULATOR_SECRET`       | Simulator callback authentication                   | Charging            | Short overlap; disable simulator ingress and review synthetic events                               |
 | OCPP device credential   | Per-charge-point authentication; Argon2 hash stored | Charging operations | Disable/disconnect identity, replace credential, inspect OCPP/session events                       |
 | `CSRF_SECRET`            | Admin double-submit token HMAC                      | Identity            | Key ID + previous expiry; rotate and invalidate affected browser sessions                          |
+| `METRICS_AUTH_SECRET`    | Prometheus scrape endpoint bearer credential         | Platform            | Current + previous key ID/expiry; rotate scraper config and revoke the prior value                  |
 | Refresh token            | Opaque session credential; Argon2 hash stored       | Identity            | Rotate on refresh; revoke family on reuse/compromise                                               |
 | Database credential      | PostgreSQL application/migration access             | Platform            | Revoke role, replace grants, rotate and review data/backup access                                  |
 | Redis credential/TLS     | Cache and distributed coordination                  | Platform            | Isolate, rotate and rebuild ephemeral state                                                        |

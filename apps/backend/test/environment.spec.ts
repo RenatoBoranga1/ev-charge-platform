@@ -10,6 +10,7 @@ function productionEnvironment(): Record<string, string> {
     DATABASE_URL: 'postgresql://solis:password@postgres:5432/solis?schema=public',
     HISTORY_CURSOR_SECRET: secure('h'),
     JWT_ACCESS_SECRET: secure('j'),
+    METRICS_AUTH_SECRET: secure('m'),
     NODE_ENV: 'production',
     OCPP_AUTH_MODE: 'basic',
     PAYMENT_WEBHOOK_SECRET: secure('p'),
@@ -62,6 +63,15 @@ describe('loadEnvironment', () => {
     );
   });
 
+  it('requires protected metrics authentication in deployed environments', () => {
+    const input = productionEnvironment();
+    delete input.METRICS_AUTH_SECRET;
+    expect(() => loadEnvironment(input)).toThrow(
+      'METRICS_AUTH_SECRET is required in staging and production.',
+    );
+    delete input.METRICS_ENABLED;
+    expect(() => loadEnvironment({ ...input, METRICS_ENABLED: 'false' })).not.toThrow();
+  });
   it('rejects incomplete production infrastructure configuration', () => {
     const input = productionEnvironment();
     delete input.DATABASE_URL;
@@ -186,6 +196,29 @@ describe('loadEnvironment', () => {
     ).toThrow('Sandbox payments require PAYMENT_WEBHOOK_SECRET.');
   });
 
+  it('validates deployed trace export and sample ratio', () => {
+    expect(() =>
+      loadEnvironment({ ...productionEnvironment(), TRACING_ENABLED: 'true' }),
+    ).toThrow('Tracing requires OTEL_EXPORTER_OTLP_TRACES_ENDPOINT');
+    expect(() =>
+      loadEnvironment({
+        ...productionEnvironment(),
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://collector:4318/v1/traces',
+        TRACING_ENABLED: 'true',
+      }),
+    ).toThrow('Deployed OTLP trace export must use HTTPS.');
+    expect(() => loadEnvironment({ TRACING_SAMPLE_RATIO: '1.1' })).toThrow(
+      'TRACING_SAMPLE_RATIO must be between 0 and 1.',
+    );
+    expect(
+      loadEnvironment({
+        ...productionEnvironment(),
+        OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'https://collector.example/v1/traces',
+        TRACING_ENABLED: 'true',
+        TRACING_SAMPLE_RATIO: '0.25',
+      }).tracingSampleRatio,
+    ).toBe(0.25);
+  });
   it('validates booleans, integers, money and payload units', () => {
     expect(() => loadEnvironment({ METRICS_ENABLED: 'yes' })).toThrow(
       'METRICS_ENABLED must be true or false.',

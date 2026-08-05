@@ -6,6 +6,7 @@ export const secretNames = [
   'PAYMENT_WEBHOOK_SECRET',
   'SIMULATOR_SECRET',
   'CSRF_SECRET',
+  'METRICS_AUTH_SECRET',
 ] as const;
 
 export type SecretName = (typeof secretNames)[number];

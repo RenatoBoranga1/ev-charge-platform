@@ -25,6 +25,8 @@ import { ChargerEventRelay } from '../charging/gateway/charger-event-relay';
 import { SafeLogger } from '../common/safe-logger';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import { applicationMetrics } from '../observability/metrics/prometheus-metrics.service';
+import { operationTracer } from '../observability/tracing/operation-tracer';
 import {
   callError,
   callResult,
@@ -962,7 +964,39 @@ export class Ocpp16CentralSystemService
     }
   }
 
-  private async sendCall(
+  private sendCall(
+    identity: string,
+    action: string,
+    payload: OcppJsonObject,
+  ): Promise<OcppJsonObject> {
+    const startedAt = performance.now();
+    const chargePointId = this.connections.get(identity)?.context.chargePointId;
+    return operationTracer.run(
+      'ocpp.command.send',
+      { 'ocpp.action': action, 'ocpp.charge_point_id': chargePointId },
+      async () => {
+        try {
+          const result = await this.sendCallInternal(identity, action, payload);
+          applicationMetrics.observe(
+            'ocpp_command_duration_seconds',
+            (performance.now() - startedAt) / 1_000,
+            { action, result: 'success' },
+          );
+          return result;
+        } catch (error) {
+          applicationMetrics.increment('ocpp_command_failures_total', { action });
+          applicationMetrics.observe(
+            'ocpp_command_duration_seconds',
+            (performance.now() - startedAt) / 1_000,
+            { action, result: 'error' },
+          );
+          throw error;
+        }
+      },
+    );
+  }
+
+  private async sendCallInternal(
     identity: string,
     action: string,
     payload: OcppJsonObject,
@@ -1204,6 +1238,7 @@ export class Ocpp16CentralSystemService
     context?: ConnectionContext,
     details: Record<string, unknown> = {},
   ): void {
+    applicationMetrics.recordOcppEvent(event, details, this.connections.size);
     this.logger.event(level, event, {
       chargePointId: context?.chargePointId,
       chargePointIdentity: context?.identity,

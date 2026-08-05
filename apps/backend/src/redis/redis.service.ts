@@ -2,6 +2,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import Redis from 'ioredis';
 
 import { environment } from '../config/environment';
+import { applicationMetrics } from '../observability/metrics/prometheus-metrics.service';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -19,7 +20,24 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await this.client.quit();
   }
 
-  ping(): Promise<string> {
-    return this.client.ping();
+  async ping(): Promise<string> {
+    const startedAt = performance.now();
+    try {
+      const result = await this.client.ping();
+      applicationMetrics.increment('redis_operations_total', { operation: 'ping', result: 'success' });
+      applicationMetrics.observe('redis_latency_seconds', (performance.now() - startedAt) / 1_000, {
+        operation: 'ping',
+        result: 'success',
+      });
+      return result;
+    } catch (error) {
+      applicationMetrics.increment('redis_operations_total', { operation: 'ping', result: 'error' });
+      applicationMetrics.increment('redis_errors_total', { operation: 'ping' });
+      applicationMetrics.observe('redis_latency_seconds', (performance.now() - startedAt) / 1_000, {
+        operation: 'ping',
+        result: 'error',
+      });
+      throw error;
+    }
   }
 }
