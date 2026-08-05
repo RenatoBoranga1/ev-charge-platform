@@ -2,6 +2,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsEmail,
+  IsEnum,
   IsIn,
   IsInt,
   IsLatitude,
@@ -20,7 +21,7 @@ import {
   type AdminRole,
   type RemoteCommandType,
 } from '@solis/admin-contracts';
-import { ConnectorStatus, StationStatus } from '@solis/database';
+import { ConnectorStatus, OutboxStatus, StationStatus } from '@solis/database';
 
 export class AdminListQueryDto {
   @IsOptional()
@@ -200,4 +201,30 @@ export class ConnectorStatusDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+export class AdminOutboxListQueryDto {
+  @IsOptional()
+  @IsUUID()
+  cursor?: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 25;
+
+  @IsOptional()
+  @IsString()
+  @Length(1, 120)
+  eventType?: string;
+
+  @IsOptional()
+  @IsEnum(OutboxStatus)
+  status?: OutboxStatus;
+}
+
+export class AdminOutboxActionDto {
+  @IsString()
+  @Length(10, 500)
+  justification!: string;
 }

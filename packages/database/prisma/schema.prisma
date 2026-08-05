@@ -213,6 +213,11 @@ enum OutboxStatus {
   DEAD_LETTER
 }
 
+enum OutboxAdminAction {
+  RETRY
+  DISCARD
+}
+
 enum ChargerProtocol {
   SIMULATOR
   OCPP16
@@ -292,6 +297,7 @@ model Tenant {
   stations               Station[]
   auditLogs              AuditLog[]
   outboxEvents           OutboxEvent[]
+  outboxAdminRequests    OutboxAdminRequest[]
   processedEvents        ProcessedEvent[]
   ledgerAccounts         LedgerAccount[]
   ledgerTransactions     LedgerTransaction[]
@@ -1123,30 +1129,53 @@ model AuditLog {
 }
 
 model OutboxEvent {
-  id            String       @id @default(uuid()) @db.Uuid
-  tenantId      String       @map("tenant_id") @db.Uuid
-  tenant        Tenant       @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  aggregateType String       @map("aggregate_type")
-  aggregateId   String       @map("aggregate_id")
-  eventType     String       @map("event_type")
-  schemaVersion Int          @default(1) @map("schema_version")
+  id            String               @id @default(uuid()) @db.Uuid
+  tenantId      String               @map("tenant_id") @db.Uuid
+  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  aggregateType String               @map("aggregate_type")
+  aggregateId   String               @map("aggregate_id")
+  eventType     String               @map("event_type")
+  schemaVersion Int                  @default(1) @map("schema_version")
   payload       Json
-  correlationId String?      @map("correlation_id")
-  status        OutboxStatus @default(PENDING)
-  occurredAt    DateTime     @default(now()) @map("occurred_at")
-  availableAt   DateTime     @default(now()) @map("available_at")
-  lockedAt      DateTime?    @map("locked_at")
-  lockedBy      String?      @map("locked_by")
-  lockExpiresAt DateTime?    @map("lock_expires_at")
-  publishedAt   DateTime?    @map("published_at")
-  attempts      Int          @default(0)
-  lastError     String?      @map("last_error")
-  createdAt     DateTime     @default(now()) @map("created_at")
+  correlationId String?              @map("correlation_id")
+  status        OutboxStatus         @default(PENDING)
+  occurredAt    DateTime             @default(now()) @map("occurred_at")
+  availableAt   DateTime             @default(now()) @map("available_at")
+  lockedAt      DateTime?            @map("locked_at")
+  lockedBy      String?              @map("locked_by")
+  lockExpiresAt DateTime?            @map("lock_expires_at")
+  publishedAt   DateTime?            @map("published_at")
+  attempts      Int                  @default(0)
+  lastError     String?              @map("last_error")
+  discardedAt   DateTime?            @map("discarded_at")
+  discardedBy   String?              @map("discarded_by") @db.Uuid
+  discardReason String?              @map("discard_reason")
+  adminRequests OutboxAdminRequest[]
+  createdAt     DateTime             @default(now()) @map("created_at")
 
   @@index([status, availableAt, occurredAt])
   @@index([lockedBy, lockExpiresAt])
   @@index([tenantId, aggregateType, aggregateId])
+  @@index([tenantId, status, discardedAt, occurredAt])
   @@map("outbox_events")
+}
+
+model OutboxAdminRequest {
+  id             String            @id @default(uuid()) @db.Uuid
+  tenantId       String            @map("tenant_id") @db.Uuid
+  tenant         Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  outboxEventId  String            @map("outbox_event_id") @db.Uuid
+  outboxEvent    OutboxEvent       @relation(fields: [outboxEventId], references: [id], onDelete: Restrict)
+  actorId        String            @map("actor_id") @db.Uuid
+  action         OutboxAdminAction
+  idempotencyKey String            @map("idempotency_key")
+  requestHash    String            @map("request_hash") @db.Char(64)
+  result         Json
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([outboxEventId, action, createdAt])
+  @@map("outbox_admin_requests")
 }
 
 model ProcessedEvent {

@@ -29,6 +29,19 @@ export class EventBusConflictError extends Error {
   }
 }
 
+function canonicalize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map((entry) => canonicalize(entry));
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, entry]) => entry !== undefined)
+        .sort(([left], [right]) => left.localeCompare(right))
+        .map(([key, entry]) => [key, canonicalize(entry)]),
+    );
+  }
+  return value;
+}
+
 export function serializeEventEnvelope(event: EventEnvelope): SerializedEventEnvelope {
   if (!Number.isInteger(event.schemaVersion) || event.schemaVersion <= 0) {
     throw new Error('Event schemaVersion must be a positive integer.');
@@ -46,7 +59,8 @@ export function serializeEventEnvelope(event: EventEnvelope): SerializedEventEnv
   if (event.correlationId && event.correlationId.length > 128) {
     throw new Error('Event correlationId must be bounded.');
   }
-  const value = JSON.stringify(event);
+  const value = JSON.stringify(canonicalize(event));
+  if (!value) throw new Error('Event envelope must be JSON serializable.');
   if (Buffer.byteLength(value, 'utf8') > 256 * 1024) {
     throw new Error('Event envelope exceeds the 256 KiB limit.');
   }

@@ -51,6 +51,17 @@ describe('EventBus envelope and adapters', () => {
     );
   });
 
+  it('uses canonical JSON so property order does not change event identity', () => {
+    const first = serializeEventEnvelope(
+      event({ payload: { items: [{ a: 1, b: 2 }], nested: { a: 1, b: 2 }, status: 'CHARGING' } }),
+    );
+    const reordered = serializeEventEnvelope(
+      event({ payload: { status: 'CHARGING', nested: { b: 2, a: 1 }, items: [{ b: 2, a: 1 }] } }),
+    );
+
+    expect(reordered).toEqual(first);
+  });
+
   it('rejects invalid versions, unbounded fields and oversized payloads', () => {
     expect(() => serializeEventEnvelope(event({ schemaVersion: 0 }))).toThrow(
       'schemaVersion must be a positive integer',
