@@ -251,6 +251,26 @@ O E2E valida criação concorrente, idempotência, webhook duplicado, crédito
 `docs/architecture/payments-wallet-phase5.md` para invariantes, endpoints e
 limitações.
 
+## Operação e resiliência
+
+A Fase 7 mantém o monólito modular e adiciona perfis validados, rotação de segredos, TLS na borda, probes separados, shutdown gracioso, logs JSON redigidos, métricas Prometheus, tracing OTLP opcional e coordenação horizontal por Redis. PostgreSQL continua sendo a fonte de verdade.
+
+O Outbox worker separado usa lease, backoff, DLQ e consumers idempotentes. Conexões OCPP usam ownership com fencing e comandos roteados à instância proprietária. Jobs críticos usam locks distribuídos. O portal `/admin/operations` mostra versão, instâncias, workers e filas sem expor segredos ou topologia interna.
+
+Relatórios novos são jobs assíncronos em `/v1/admin/operations/report-jobs`: geração CSV por lotes, limite configurável, expiração, cancelamento, auditoria e download reautorizado. O storage local fica em `.local/reports`; produção multi-réplica requer o adaptador futuro de object storage.
+
+Comandos principais de evidência operacional:
+
+    pnpm test:operations
+    pnpm e2e:operations
+    pnpm e2e:resilience
+    pnpm load:smoke
+    pnpm db:backup
+    pnpm db:backup:verify
+    pnpm db:restore:test
+
+A infraestrutura opcional de observabilidade sobe com o profile `observability`. Consulte `docs/operations`, `docs/runbooks` e os ADRs 012–015. Esses controles formam uma base para homologação; não representam certificação, lançamento comercial nem substituem serviços gerenciados de produção.
+
 ## Limitacoes atuais
 
 - O portal administrativo ainda não expõe CRUD visual completo de charge
@@ -265,7 +285,7 @@ limitações.
 - TLS/mTLS deve terminar em proxy ou load balancer na producao; o Compose local expoe WebSocket sem TLS.
 - O socket e os waiters de frames OCPP residem na instancia owner; ownership com lease/fencing e comandos remotos sao coordenados por Redis Streams. Troca de owner durante um comando pode produzir timeout seguro e exige retry idempotente.
 - Start local autonomo sem `ChargingSession` previamente correlacionada e perfis como Smart Charging, Firmware Management e Diagnostics nao fazem parte deste recorte.
-- Respostas OCPP repetidas usam cache persistente e entram na politica de retencao`n  configuravel, que inicia em dry-run e opera em lotes sob lock distribuido.
+- Respostas OCPP repetidas usam cache persistente e entram na politica de retencao`n configuravel, que inicia em dry-run e opera em lotes sob lock distribuido.
 - O simulador mantem estado em memoria e reinicia limpo.
 - O transporte realtime de recarga escala entre instancias via Redis Pub/Sub;
   mensagens transitorias nao possuem replay e a recuperacao usa snapshot HTTP.
@@ -276,4 +296,6 @@ limitações.
 - A conciliacao financeira usa lock distribuido com heartbeat, fencing e verificacao
   de ownership. Novos jobs criticos devem adotar a mesma abstracao.
 - Rate limits HTTP e OCPP sao atomicos entre instancias e falham de forma fechada
-  quando Redis esta indisponivel.
+  quando Redis esta indisponivel.- O storage de relatórios em filesystem atende desenvolvimento/homologação; produção com múltiplas réplicas exige object storage compartilhado e políticas próprias de criptografia, retenção e disponibilidade.
+- O painel administrativo preserva polling autoritativo de 15 segundos. Eventos administrativos incrementais ainda não são publicados no canal realtime; a ausência de evento nunca substitui a leitura PostgreSQL.
+- Backups e testes de restore são executados por scripts/workflows isolados. O portal só apresenta disponibilidade/metadados e deliberadamente não dispara operações destrutivas.

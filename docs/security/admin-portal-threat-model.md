@@ -9,20 +9,20 @@ rede e entradas do operador são não confiáveis.
 
 ## Ameaças e controles
 
-| Ameaça | Impacto | Controles atuais | Risco residual |
-| --- | --- | --- | --- |
-| Elevação de privilégio | ação superior ao papel | catálogo central, guard no backend, atribuição limitada às permissões do ator, último admin protegido | alterações futuras no mapa exigem testes de regressão |
-| Acesso cross-tenant | vazamento ou mutação de outro cliente | tenant no JWT, membership ativa, filtros relacionais Prisma e IDs validados dentro do tenant | revisar toda nova query manualmente |
-| Sessão roubada | controle administrativo | access curto em memória, refresh HttpOnly rotativo, revogação, `Secure` em produção, rate limit | XSS ainda pode agir durante a sessão corrente |
-| CSRF | refresh/logout involuntário | SameSite e dupla submissão no refresh; mutações exigem bearer header não disponível a sites terceiros | configurações cross-site exigem nova análise |
-| XSS | roubo de acesso e ações | React escaping, CSP, nenhuma renderização HTML arbitrária, access não persistido | dependências e URLs futuras devem ser auditadas |
-| Comando remoto indevido | início/parada não autorizados | permissão por tipo, confirmação, motivo, idempotência, validações de domínio, auditoria e Outbox | apenas Remote Start/Stop estão homologados |
-| Estorno fraudulento/duplicado | perda financeira | papel financeiro, confirmação, idempotência por payload, transação serializável, ledger imutável, auditoria | provedor real ainda não está homologado |
-| Exportação excessiva | exfiltração/DoS | permissão, tenant, limite de 10.000 e campos explícitos | job assíncrono e rate limit específico ainda são necessários para grandes volumes |
-| Convite interceptado | entrada de operador indevido | token aleatório armazenado somente como hash e expiração | entrega/aceitação não implementadas; não enviar token por canal inseguro |
-| Alteração retroativa de tarifa | cobrança histórica incorreta | publicação cria snapshot/version; sem endpoint de edição de publicada; sessão guarda snapshot | novo fluxo de edição deve sempre criar versão |
-| Enumeração | descoberta de usuários/recursos | erros genéricos, UUIDs, filtros tenant, throttling | tempos de resposta devem ser observados em produção |
-| Abuso de relatórios | consumo de memória/CPU | limite de linhas e autorização | faltam quota por operador e geração assíncrona |
+| Ameaça                         | Impacto                               | Controles atuais                                                                                            | Risco residual                                                                   |
+| ------------------------------ | ------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Elevação de privilégio         | ação superior ao papel                | catálogo central, guard no backend, atribuição limitada às permissões do ator, último admin protegido       | alterações futuras no mapa exigem testes de regressão                            |
+| Acesso cross-tenant            | vazamento ou mutação de outro cliente | tenant no JWT, membership ativa, filtros relacionais Prisma e IDs validados dentro do tenant                | revisar toda nova query manualmente                                              |
+| Sessão roubada                 | controle administrativo               | access curto em memória, refresh HttpOnly rotativo, revogação, `Secure` em produção, rate limit             | XSS ainda pode agir durante a sessão corrente                                    |
+| CSRF                           | refresh/logout involuntário           | SameSite e dupla submissão no refresh; mutações exigem bearer header não disponível a sites terceiros       | configurações cross-site exigem nova análise                                     |
+| XSS                            | roubo de acesso e ações               | React escaping, CSP, nenhuma renderização HTML arbitrária, access não persistido                            | dependências e URLs futuras devem ser auditadas                                  |
+| Comando remoto indevido        | início/parada não autorizados         | permissão por tipo, confirmação, motivo, idempotência, validações de domínio, auditoria e Outbox            | apenas Remote Start/Stop estão homologados                                       |
+| Estorno fraudulento/duplicado  | perda financeira                      | papel financeiro, confirmação, idempotência por payload, transação serializável, ledger imutável, auditoria | provedor real ainda não está homologado                                          |
+| Exportação excessiva           | exfiltração/DoS                       | RBAC, tenant, job assíncrono, lotes, limite configurável, expiração e download reautorizado                 | quota por operador e object storage gerenciado ainda são necessários em produção |
+| Convite interceptado           | entrada de operador indevido          | token aleatório armazenado somente como hash e expiração                                                    | entrega/aceitação não implementadas; não enviar token por canal inseguro         |
+| Alteração retroativa de tarifa | cobrança histórica incorreta          | publicação cria snapshot/version; sem endpoint de edição de publicada; sessão guarda snapshot               | novo fluxo de edição deve sempre criar versão                                    |
+| Enumeração                     | descoberta de usuários/recursos       | erros genéricos, UUIDs, filtros tenant, throttling                                                          | tempos de resposta devem ser observados em produção                              |
+| Abuso de relatórios            | consumo de CPU/disco                  | lock distribuído, batch/row limit, diretório isolado e recuperação de job órfão                             | filesystem local não serve múltiplas réplicas sem volume compartilhado           |
 
 ## Segredos e logs
 
