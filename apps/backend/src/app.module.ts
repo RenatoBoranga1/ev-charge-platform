@@ -1,8 +1,4 @@
-import {
-  MiddlewareConsumer,
-  Module,
-  type NestModule,
-} from '@nestjs/common';
+import { MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
@@ -25,6 +21,7 @@ import { TracingModule } from './observability/tracing/tracing.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
 import { RedisModule } from './redis/redis.module';
+import { ReportExportModule } from './report-exports/report-export.module';
 import { RetentionModule } from './retention/retention.module';
 import { RuntimeModule } from './runtime/runtime.module';
 import { RuntimeRequestMiddleware } from './runtime/runtime-request.middleware';
@@ -47,9 +44,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
         getTracker: distributedRateLimitTracker,
         skipIf: () => !environment.rateLimitEnabled,
         storage: new RedisThrottlerStorage(rateLimiter),
-        throttlers: [
-          { limit: httpRateLimitFor, ttl: 60_000 },
-        ],
+        throttlers: [{ limit: httpRateLimitFor, ttl: 60_000 }],
       }),
     }),
     DatabaseModule,
@@ -59,6 +54,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     RedisModule,
     DistributedModule,
     RetentionModule,
+    ReportExportModule,
     DashboardModule,
     AdminModule,
     OutboxModule,

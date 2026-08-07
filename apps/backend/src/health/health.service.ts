@@ -6,6 +6,7 @@ import { PrismaService } from '../database/prisma.service';
 import { InstanceRegistry } from '../distributed/instance-registry.service';
 import { Ocpp16CentralSystemService } from '../ocpp/ocpp16-central-system.service';
 import { RedisService } from '../redis/redis.service';
+import { ReportStorage } from '../report-exports/report-storage';
 import { RuntimeStateService } from '../runtime/runtime-state.service';
 
 export type HealthStatus = 'disabled' | 'down' | 'up';
@@ -23,6 +24,7 @@ export interface ReadinessSnapshot {
     ocpp: ComponentHealth & { connectedChargePoints?: number };
     outbox: ComponentHealth & { failed?: number; pending?: number };
     outboxWorker: ComponentHealth;
+    reportStorage: ComponentHealth;
     redis: ComponentHealth;
   };
   service: 'solis-backend';
@@ -37,6 +39,7 @@ export class HealthService {
     private readonly runtime: RuntimeStateService,
     private readonly ocpp: Ocpp16CentralSystemService,
     private readonly instances: InstanceRegistry,
+    private readonly reportStorage: ReportStorage,
   ) {}
 
   live(): { service: 'solis-backend'; status: 'ok'; uptimeSeconds: number } {
@@ -48,7 +51,7 @@ export class HealthService {
   }
 
   async readiness(): Promise<ReadinessSnapshot> {
-    const [database, redis, migrations, outbox, outboxWorker] = await Promise.all([
+    const [database, redis, migrations, outbox, outboxWorker, reportStorage] = await Promise.all([
       this.check(() => this.prisma.$queryRaw`SELECT 1`),
       this.check(() => this.redis.ping()),
       this.check(async () => {
@@ -61,6 +64,9 @@ export class HealthService {
       }),
       this.outboxHealth(),
       this.outboxWorkerHealth(),
+      environment.reportExportEnabled
+        ? this.check(() => this.reportStorage.health())
+        : Promise.resolve<ComponentHealth>({ status: 'disabled' }),
     ]);
     const ocppSnapshot = this.ocpp.operationalSnapshot();
     const ocpp: ReadinessSnapshot['checks']['ocpp'] = environment.ocppEnabled
@@ -70,17 +76,23 @@ export class HealthService {
         }
       : { status: 'disabled' };
 
-    const jobsRequired = environment.schedulerEnabled && environment.paymentReconciliationEnabled;
-    const jobs: ComponentHealth = jobsRequired
-      ? { status: this.runtime.componentReady('scheduler') ? 'up' : 'down' }
+    const requiredJobs = environment.schedulerEnabled
+      ? [
+          ...(environment.paymentReconciliationEnabled ? ['scheduler'] : []),
+          ...(environment.retentionEnabled ? ['retention'] : []),
+          ...(environment.reportExportEnabled ? ['report-export'] : []),
+        ]
+      : [];
+    const jobs: ComponentHealth = requiredJobs.length
+      ? { status: requiredJobs.every((name) => this.runtime.componentReady(name)) ? 'up' : 'down' }
       : { status: 'disabled' };
     const phaseReady = this.runtime.snapshot().phase === 'ready';
-    const required = [database, redis, migrations, ocpp, outboxWorker, jobs].filter(
+    const required = [database, redis, migrations, ocpp, outboxWorker, jobs, reportStorage].filter(
       (component) => component.status !== 'disabled',
     );
 
     return {
-      checks: { database, jobs, migrations, ocpp, outbox, outboxWorker, redis },
+      checks: { database, jobs, migrations, ocpp, outbox, outboxWorker, redis, reportStorage },
       service: 'solis-backend',
       status:
         phaseReady && required.every((component) => component.status === 'up')

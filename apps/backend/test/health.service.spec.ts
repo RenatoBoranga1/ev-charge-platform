@@ -9,15 +9,18 @@ describe('HealthService', () => {
   const operationalSnapshot = jest.fn();
   const list = jest.fn();
   const isRoutable = jest.fn();
+  const storageHealth = jest.fn();
 
   function createSubject(runtime = new RuntimeStateService()): HealthService {
     runtime.onApplicationBootstrap();
+    runtime.setComponentReady('report-export', true);
     return new HealthService(
       { $queryRaw: queryRaw, outboxEvent: { count } } as never,
       { ping } as never,
       runtime,
       { operationalSnapshot } as never,
       { isRoutable, list } as never,
+      { health: storageHealth } as never,
     );
   }
 
@@ -28,6 +31,8 @@ describe('HealthService', () => {
     operationalSnapshot.mockReset();
     list.mockReset();
     isRoutable.mockReset();
+    storageHealth.mockReset();
+    storageHealth.mockResolvedValue(undefined);
     queryRaw.mockResolvedValueOnce([{ result: 1 }]).mockResolvedValueOnce([{ unresolved: 0 }]);
     ping.mockResolvedValue('PONG');
     count.mockResolvedValue(0);

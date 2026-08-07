@@ -224,6 +224,23 @@ enum RetentionRunStatus {
   FAILED
 }
 
+enum ReportExportJobStatus {
+  QUEUED
+  PROCESSING
+  COMPLETED
+  FAILED
+  EXPIRED
+  CANCELLED
+}
+
+enum ReportExportFormat {
+  CSV
+}
+
+enum ReportType {
+  CHARGING_SESSIONS
+}
+
 enum ChargerProtocol {
   SIMULATOR
   OCPP16
@@ -320,6 +337,7 @@ model Tenant {
   operatorMemberships    OperatorMembership[]
   tariffVersions         TariffVersion[]
   remoteCommands         RemoteCommand[]
+  reportExportJobs       ReportExportJob[]
 
   version Int @default(1)
 
@@ -366,6 +384,7 @@ model User {
   remoteCommandsCreated      RemoteCommand[]          @relation("RemoteCommandCreator")
   operatorRolesAssigned      OperatorRoleAssignment[] @relation("OperatorRoleAssigner")
   tariffVersionsCreated      TariffVersion[]          @relation("TariffVersionCreator")
+  requestedReportExportJobs  ReportExportJob[]
   isBlocked                  Boolean                  @default(false) @map("is_blocked")
   blockedAt                  DateTime?                @map("blocked_at")
   blockedReason              String?                  @map("blocked_reason")
@@ -1220,4 +1239,31 @@ model RetentionRun {
   @@index([status, startedAt])
   @@index([completedAt])
   @@map("retention_runs")
+}
+
+model ReportExportJob {
+  id                String                @id @default(uuid()) @db.Uuid
+  tenantId          String                @map("tenant_id") @db.Uuid
+  tenant            Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requestedByUserId String                @map("requested_by_user_id") @db.Uuid
+  requestedByUser   User                  @relation(fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reportType        ReportType            @map("report_type")
+  filters           Json
+  format            ReportExportFormat
+  status            ReportExportJobStatus @default(QUEUED)
+  progress          Int                   @default(0)
+  fileReference     String?               @map("file_reference") @db.VarChar(500)
+  rowCount          Int                   @default(0) @map("row_count")
+  expiresAt         DateTime              @map("expires_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  startedAt         DateTime?             @map("started_at")
+  completedAt       DateTime?             @map("completed_at")
+  failedAt          DateTime?             @map("failed_at")
+  errorCode         String?               @map("error_code") @db.VarChar(128)
+  version           Int                   @default(1)
+
+  @@index([tenantId, status, createdAt])
+  @@index([status, createdAt])
+  @@index([expiresAt, status])
+  @@map("report_export_jobs")
 }

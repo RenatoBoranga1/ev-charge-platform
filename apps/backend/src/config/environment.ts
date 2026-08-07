@@ -81,6 +81,13 @@ export interface Environment {
   paymentsMode: PaymentsMode;
   port: number;
   publicBaseUrl?: string;
+  reportDirectory: string;
+  reportExportBatchSize: number;
+  reportExportEnabled: boolean;
+  reportExportIntervalMs: number;
+  reportExportMaxRows: number;
+  reportExportStaleAfterMs: number;
+  reportExportTtlHours: number;
   redisUrl: string;
   rateLimitEnabled: boolean;
   refreshTokenTtlDays: number;
@@ -433,6 +440,22 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
   if (outboxBaseBackoffMs > outboxMaxBackoffMs) {
     throw new Error('OUTBOX_BASE_BACKOFF_MS must not exceed OUTBOX_MAX_BACKOFF_MS.');
   }
+  const reportExportBatchSize = positiveInteger(
+    source.REPORT_EXPORT_BATCH_SIZE,
+    500,
+    'REPORT_EXPORT_BATCH_SIZE',
+  );
+  if (reportExportBatchSize > 5_000) {
+    throw new Error('REPORT_EXPORT_BATCH_SIZE must not exceed 5000.');
+  }
+  const reportExportMaxRows = positiveInteger(
+    source.REPORT_EXPORT_MAX_ROWS,
+    100_000,
+    'REPORT_EXPORT_MAX_ROWS',
+  );
+  if (reportExportMaxRows > 1_000_000) {
+    throw new Error('REPORT_EXPORT_MAX_ROWS must not exceed 1000000.');
+  }
   const instanceRegistryHeartbeatMs = positiveInteger(
     source.INSTANCE_REGISTRY_HEARTBEAT_MS,
     10_000,
@@ -616,6 +639,25 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     publicBaseUrl,
     redisUrl: requiredUrl(source.REDIS_URL, 'redis://localhost:6379', 'REDIS_URL', deployed),
     rateLimitEnabled,
+    reportDirectory: source.REPORT_DIRECTORY?.trim() || '.local/reports',
+    reportExportBatchSize,
+    reportExportEnabled: booleanValue(source.REPORT_EXPORT_ENABLED, true, 'REPORT_EXPORT_ENABLED'),
+    reportExportIntervalMs: positiveInteger(
+      source.REPORT_EXPORT_INTERVAL_MS,
+      2_000,
+      'REPORT_EXPORT_INTERVAL_MS',
+    ),
+    reportExportMaxRows,
+    reportExportStaleAfterMs: positiveInteger(
+      source.REPORT_EXPORT_STALE_AFTER_MS,
+      15 * 60_000,
+      'REPORT_EXPORT_STALE_AFTER_MS',
+    ),
+    reportExportTtlHours: positiveInteger(
+      source.REPORT_EXPORT_TTL_HOURS,
+      24,
+      'REPORT_EXPORT_TTL_HOURS',
+    ),
     refreshTokenTtlDays: positiveInteger(
       source.REFRESH_TOKEN_TTL_DAYS,
       30,

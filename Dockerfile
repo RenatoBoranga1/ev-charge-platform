@@ -79,6 +79,7 @@ CMD ["node", "dist/index.js"]
 FROM runtime AS backend
 
 COPY --from=build --chown=node:node /opt/solis/backend ./
+RUN mkdir -p /app/.local/reports && chown -R node:node /app/.local
 USER node
 EXPOSE 8000 9000 9100
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=20 \
