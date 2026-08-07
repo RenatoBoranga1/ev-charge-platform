@@ -180,6 +180,10 @@ migrations e valida o ledger antes de remover o banco temporario:
 Os artefatos ficam em `.local/backups`, fora do Git. Consulte
 `docs/operations/disaster-recovery.md` para RPO/RTO e operacao segura.
 
+A retencao inicia com `RETENTION_DRY_RUN=true`, registra cada execucao no banco e
+nunca seleciona ledger, recibos ou intents financeiros. Politicas e aprovacao para
+exclusao estao em `docs/privacy/data-retention.md`.
+
 A migração habilita PostGIS, mantém latitude/longitude para interoperabilidade e cria uma coluna `geography(Point, 4326)` com índice GiST para busca por proximidade. Consulte `packages/database/README.md` para decisões e limitações geoespaciais.
 
 ## Qualidade
@@ -261,7 +265,7 @@ limitações.
 - TLS/mTLS deve terminar em proxy ou load balancer na producao; o Compose local expoe WebSocket sem TLS.
 - O socket e os waiters de frames OCPP residem na instancia owner; ownership com lease/fencing e comandos remotos sao coordenados por Redis Streams. Troca de owner durante um comando pode produzir timeout seguro e exige retry idempotente.
 - Start local autonomo sem `ChargingSession` previamente correlacionada e perfis como Smart Charging, Firmware Management e Diagnostics nao fazem parte deste recorte.
-- Respostas OCPP repetidas sao persistidas, mas ainda nao existe politica automatica de retencao para `ocpp_messages`.
+- Respostas OCPP repetidas usam cache persistente e entram na politica de retencao`n  configuravel, que inicia em dry-run e opera em lotes sob lock distribuido.
 - O simulador mantem estado em memoria e reinicia limpo.
 - O transporte realtime de recarga escala entre instancias via Redis Pub/Sub;
   mensagens transitorias nao possuem replay e a recuperacao usa snapshot HTTP.

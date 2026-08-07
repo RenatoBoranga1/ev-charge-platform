@@ -25,6 +25,7 @@ import { TracingModule } from './observability/tracing/tracing.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
 import { RedisModule } from './redis/redis.module';
+import { RetentionModule } from './retention/retention.module';
 import { RuntimeModule } from './runtime/runtime.module';
 import { RuntimeRequestMiddleware } from './runtime/runtime-request.middleware';
 import {
@@ -57,6 +58,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     RuntimeModule,
     RedisModule,
     DistributedModule,
+    RetentionModule,
     DashboardModule,
     AdminModule,
     OutboxModule,

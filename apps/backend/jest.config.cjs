@@ -53,6 +53,8 @@ module.exports = {
     'src/outbox/outbox-worker.service.ts',
     'src/outbox/event-bus/*.ts',
     'src/redis/redis.service.ts',
+    'src/retention/retention.job.ts',
+    'src/retention/retention.service.ts',
     'src/payments/**/*.ts',
     '!src/payments/**/*.controller.ts',
     '!src/payments/**/*.module.ts',

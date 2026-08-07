@@ -80,6 +80,10 @@ export const metricDefinitions = {
   realtime_event_errors_total: counter('Distributed realtime event failures.', ['operation']),
   realtime_events_total: counter('Distributed realtime event outcomes.', ['event', 'result']),
   rate_limit_decisions_total: counter('Distributed rate limit decisions.', ['scope', 'result']),
+  retention_duration_seconds: histogram('Database retention run duration.', ['result']),
+  retention_records_deleted_total: counter('Records deleted by retention category.', ['category']),
+  retention_records_matched_total: counter('Records matched by retention category.', ['category', 'mode']),
+  retention_runs_total: counter('Database retention run outcomes.', ['mode', 'result']),
   refunds_total: counter('Refund attempts.', ['result']),
   wallet_reservation_failures_total: counter('Wallet reservation failures.', ['reason']),
 } as const satisfies Record<string, MetricDefinition>;

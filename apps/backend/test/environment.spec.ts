@@ -289,6 +289,23 @@ describe('loadEnvironment', () => {
     });
   });
 
+  it('validates safe retention defaults and explicit policy overrides', () => {
+    expect(() => loadEnvironment({ RETENTION_BATCH_SIZE: '0' })).toThrow(
+      'RETENTION_BATCH_SIZE must be a positive integer.',
+    );
+    expect(() => loadEnvironment({ RETENTION_AUDIT_LOG_DAYS: '-1' })).toThrow(
+      'RETENTION_AUDIT_LOG_DAYS must be a non-negative integer.',
+    );
+    expect(
+      loadEnvironment({ RETENTION_DLQ_DAYS: '365', RETENTION_DRY_RUN: 'false' }),
+    ).toMatchObject({
+      retentionAuditLogDays: 0,
+      retentionBatchSize: 500,
+      retentionDlqDays: 365,
+      retentionDryRun: false,
+      retentionMaxBatchesPerRun: 20,
+    });
+  });
   it('validates booleans, integers, money and payload units', () => {
     expect(() => loadEnvironment({ METRICS_ENABLED: 'yes' })).toThrow(
       'METRICS_ENABLED must be true or false.',

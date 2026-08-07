@@ -218,6 +218,12 @@ enum OutboxAdminAction {
   DISCARD
 }
 
+enum RetentionRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
 enum ChargerProtocol {
   SIMULATOR
   OCPP16
@@ -479,31 +485,31 @@ model Station {
 }
 
 model ChargePoint {
-  id                 String                      @id @default(uuid()) @db.Uuid
-  stationId          String                      @map("station_id") @db.Uuid
-  station            Station                     @relation(fields: [stationId], references: [id], onDelete: Cascade)
-  externalCode       String                      @map("external_code")
-  name               String?
-  status             StationStatus               @default(AVAILABLE)
-  protocol           ChargerProtocol             @default(SIMULATOR)
-  ocppIdentity       String?                     @unique @map("ocpp_identity")
-  ocppEnabled        Boolean                     @default(false) @map("ocpp_enabled")
-  ocppAuthSecretHash String?                     @map("ocpp_auth_secret_hash")
-  connectionStatus   ChargePointConnectionStatus @default(DISCONNECTED) @map("connection_status")
-  lastSeenAt              DateTime?                   @map("last_seen_at")
-  connectionOwnerId       String?                     @map("connection_owner_id") @db.VarChar(128)
-  connectionInstanceId    String?                     @map("connection_instance_id") @db.VarChar(128)
+  id                       String                      @id @default(uuid()) @db.Uuid
+  stationId                String                      @map("station_id") @db.Uuid
+  station                  Station                     @relation(fields: [stationId], references: [id], onDelete: Cascade)
+  externalCode             String                      @map("external_code")
+  name                     String?
+  status                   StationStatus               @default(AVAILABLE)
+  protocol                 ChargerProtocol             @default(SIMULATOR)
+  ocppIdentity             String?                     @unique @map("ocpp_identity")
+  ocppEnabled              Boolean                     @default(false) @map("ocpp_enabled")
+  ocppAuthSecretHash       String?                     @map("ocpp_auth_secret_hash")
+  connectionStatus         ChargePointConnectionStatus @default(DISCONNECTED) @map("connection_status")
+  lastSeenAt               DateTime?                   @map("last_seen_at")
+  connectionOwnerId        String?                     @map("connection_owner_id") @db.VarChar(128)
+  connectionInstanceId     String?                     @map("connection_instance_id") @db.VarChar(128)
   connectionLeaseExpiresAt DateTime?                   @map("connection_lease_expires_at")
-  connectionFencingToken BigInt                       @default(0) @map("connection_fencing_token")
-  evses              Evse[]
-  chargingSessions   ChargingSession[]
-  ocppTransactions   OcppTransaction[]
-  ocppMessages       OcppMessage[]
-  remoteCommands     RemoteCommand[]
-  createdAt          DateTime                    @default(now()) @map("created_at")
-  updatedAt          DateTime                    @updatedAt @map("updated_at")
-  deletedAt          DateTime?                   @map("deleted_at")
-  version            Int                         @default(1)
+  connectionFencingToken   BigInt                      @default(0) @map("connection_fencing_token")
+  evses                    Evse[]
+  chargingSessions         ChargingSession[]
+  ocppTransactions         OcppTransaction[]
+  ocppMessages             OcppMessage[]
+  remoteCommands           RemoteCommand[]
+  createdAt                DateTime                    @default(now()) @map("created_at")
+  updatedAt                DateTime                    @updatedAt @map("updated_at")
+  deletedAt                DateTime?                   @map("deleted_at")
+  version                  Int                         @default(1)
 
   @@unique([stationId, externalCode])
   @@index([stationId, deletedAt])
@@ -1196,4 +1202,22 @@ model ProcessedEvent {
   @@unique([consumerName, eventId])
   @@index([tenantId, processedAt])
   @@map("processed_events")
+}
+
+model RetentionRun {
+  id            String             @id @default(uuid()) @db.Uuid
+  status        RetentionRunStatus @default(RUNNING)
+  dryRun        Boolean            @map("dry_run")
+  instanceId    String             @map("instance_id") @db.VarChar(128)
+  fencingToken  BigInt             @map("fencing_token")
+  cutoffs       Json
+  matched       Json
+  deleted       Json
+  failureReason String?            @map("failure_reason") @db.VarChar(128)
+  startedAt     DateTime           @default(now()) @map("started_at")
+  completedAt   DateTime?          @map("completed_at")
+
+  @@index([status, startedAt])
+  @@index([completedAt])
+  @@map("retention_runs")
 }

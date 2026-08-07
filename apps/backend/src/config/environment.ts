@@ -83,7 +83,20 @@ export interface Environment {
   rateLimitEnabled: boolean;
   refreshTokenTtlDays: number;
   requireTls: boolean;
+  retentionAuditLogDays: number;
+  retentionBatchPauseMs: number;
+  retentionBatchSize: number;
+  retentionDlqDays: number;
+  retentionDryRun: boolean;
   retentionEnabled: boolean;
+  retentionIntervalMs: number;
+  retentionInvitationDays: number;
+  retentionMaxBatchesPerRun: number;
+  retentionMeterValueDays: number;
+  retentionOcppMessageDays: number;
+  retentionOutboxPublishedDays: number;
+  retentionRefreshTokenDays: number;
+  retentionWebhookDays: number;
   schedulerEnabled: boolean;
   seedDemoData: boolean;
   secretsProvider: 'environment' | 'file';
@@ -596,7 +609,68 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       'REFRESH_TOKEN_TTL_DAYS',
     ),
     requireTls,
+    retentionAuditLogDays: nonNegativeInteger(
+      source.RETENTION_AUDIT_LOG_DAYS,
+      0,
+      'RETENTION_AUDIT_LOG_DAYS',
+    ),
+    retentionBatchPauseMs: nonNegativeInteger(
+      source.RETENTION_BATCH_PAUSE_MS,
+      50,
+      'RETENTION_BATCH_PAUSE_MS',
+    ),
+    retentionBatchSize: positiveInteger(
+      source.RETENTION_BATCH_SIZE,
+      500,
+      'RETENTION_BATCH_SIZE',
+    ),
+    retentionDlqDays: nonNegativeInteger(
+      source.RETENTION_DLQ_DAYS,
+      0,
+      'RETENTION_DLQ_DAYS',
+    ),
+    retentionDryRun: booleanValue(source.RETENTION_DRY_RUN, true, 'RETENTION_DRY_RUN'),
     retentionEnabled: booleanValue(source.RETENTION_ENABLED, false, 'RETENTION_ENABLED'),
+    retentionIntervalMs: positiveInteger(
+      source.RETENTION_INTERVAL_MS,
+      86_400_000,
+      'RETENTION_INTERVAL_MS',
+    ),
+    retentionInvitationDays: positiveInteger(
+      source.RETENTION_INVITATION_DAYS,
+      30,
+      'RETENTION_INVITATION_DAYS',
+    ),
+    retentionMaxBatchesPerRun: positiveInteger(
+      source.RETENTION_MAX_BATCHES_PER_RUN,
+      20,
+      'RETENTION_MAX_BATCHES_PER_RUN',
+    ),
+    retentionMeterValueDays: positiveInteger(
+      source.RETENTION_METER_VALUE_DAYS,
+      365,
+      'RETENTION_METER_VALUE_DAYS',
+    ),
+    retentionOcppMessageDays: positiveInteger(
+      source.RETENTION_OCPP_MESSAGE_DAYS,
+      90,
+      'RETENTION_OCPP_MESSAGE_DAYS',
+    ),
+    retentionOutboxPublishedDays: positiveInteger(
+      source.RETENTION_OUTBOX_PUBLISHED_DAYS,
+      30,
+      'RETENTION_OUTBOX_PUBLISHED_DAYS',
+    ),
+    retentionRefreshTokenDays: positiveInteger(
+      source.RETENTION_REFRESH_TOKEN_DAYS,
+      30,
+      'RETENTION_REFRESH_TOKEN_DAYS',
+    ),
+    retentionWebhookDays: positiveInteger(
+      source.RETENTION_WEBHOOK_DAYS,
+      180,
+      'RETENTION_WEBHOOK_DAYS',
+    ),
     schedulerEnabled: booleanValue(source.SCHEDULER_ENABLED, true, 'SCHEDULER_ENABLED'),
     seedDemoData,
     secretsProvider,
