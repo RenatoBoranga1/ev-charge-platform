@@ -12,26 +12,30 @@ x-backend-environment: &backend-environment
   EVENT_BUS_DRIVER: redis-streams
   HISTORY_CURSOR_SECRET: local-compose-history-cursor-secret-change-me
   JWT_ACCESS_SECRET: local-compose-secret-change-before-production
-  MAXIMUM_MONEY_MINOR: "100000000000"
+  MAXIMUM_MONEY_MINOR: '100000000000'
+  METRICS_AUTH_SECRET: '${METRICS_AUTH_SECRET:-development-metrics-auth-secret-change-me}'
+  METRICS_ENABLED: 'true'
   NODE_ENV: development
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: '${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://otel-collector:4318/v1/traces}'
+  TRACING_ENABLED: '${TRACING_ENABLED:-false}'
   OTEL_SERVICE_NAME: solis-backend
   OCPP_AUTH_MODE: basic
-  OCPP_COMMAND_TIMEOUT_MS: "15000"
+  OCPP_COMMAND_TIMEOUT_MS: '15000'
   OCPP_DEMO_PASSWORD: solis-ocpp-demo
   OCPP_DUPLICATE_CONNECTION_POLICY: replace
-  OCPP_IDLE_TIMEOUT_MS: "120000"
-  OCPP_MAX_PAYLOAD_BYTES: "65536"
-  OCPP_MESSAGE_RATE_LIMIT: "120"
-  OCPP_PORT: "9000"
-  PAYMENT_RECONCILIATION_ENABLED: "false"
-  PAYMENT_RECONCILIATION_INTERVAL_MS: "900000"
+  OCPP_IDLE_TIMEOUT_MS: '120000'
+  OCPP_MAX_PAYLOAD_BYTES: '65536'
+  OCPP_MESSAGE_RATE_LIMIT: '120'
+  OCPP_PORT: '9000'
+  PAYMENT_RECONCILIATION_ENABLED: 'false'
+  PAYMENT_RECONCILIATION_INTERVAL_MS: '900000'
   PAYMENTS_MODE: mock
   PAYMENT_WEBHOOK_SECRET: local-compose-payment-webhook-secret-change-me
-  PAYMENT_WEBHOOK_TOLERANCE_SECONDS: "300"
-  PORT: "8000"
+  PAYMENT_WEBHOOK_TOLERANCE_SECONDS: '300'
+  PORT: '8000'
   REDIS_URL: redis://redis:6379
-  REFRESH_TOKEN_TTL_DAYS: "30"
-  SEED_DEMO_DATA: "true"
+  REFRESH_TOKEN_TTL_DAYS: '30'
+  SEED_DEMO_DATA: 'true'
   SIMULATOR_SCENARIO: normal
   SIMULATOR_SECRET: local-simulator-secret
 
@@ -54,17 +58,17 @@ services:
       POSTGRES_DB: solis
       POSTGRES_PASSWORD: solis
       POSTGRES_USER: solis
-    user: "999:999"
+    user: '999:999'
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
       - /var/run/postgresql:rw,noexec,nosuid,size=16m
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - solis_postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U solis -d solis"]
+      test: ['CMD-SHELL', 'pg_isready -U solis -d solis']
       interval: 5s
       timeout: 5s
       retries: 20
@@ -72,15 +76,15 @@ services:
   redis:
     <<: *app-hardening
     image: redis:7.4.9-alpine3.21@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
-    command: ["redis-server", "--appendonly", "yes"]
-    user: "999:999"
+    command: ['redis-server', '--appendonly', 'yes']
+    user: '999:999'
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       - solis_redis_data:/data
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 20
@@ -88,13 +92,13 @@ services:
   mailpit:
     <<: *app-hardening
     image: axllent/mailpit:v1.30.3@sha256:956d688cbd13dca36c72d8e94c34d6d1cdf4a005aa6aa4ff6edaaac56c34d8df
-    user: "1000:1000"
+    user: '1000:1000'
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - '1025:1025'
+      - '8025:8025'
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "/mailpit", "readyz"]
+      test: ['CMD', '/mailpit', 'readyz']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -105,15 +109,15 @@ services:
       context: .
       dockerfile: Dockerfile
       target: simulator
-    user: "1000:1000"
+    user: '1000:1000'
     environment:
-      METER_INTERVAL_MS: "1000"
-      PORT: "8100"
+      METER_INTERVAL_MS: '1000'
+      PORT: '8100'
       SIMULATOR_SCENARIO: normal
       SIMULATOR_SECRET: local-simulator-secret
     ports:
-      - "8100:8100"
-    restart: "on-failure:5"
+      - '8100:8100'
+    restart: 'on-failure:5'
     stop_grace_period: 35s
 
   database-init:
@@ -121,7 +125,7 @@ services:
       context: .
       dockerfile: Dockerfile
       target: migrations
-    user: "1000:1000"
+    user: '1000:1000'
     environment:
       <<: *backend-environment
     command:
@@ -138,7 +142,7 @@ services:
       - no-new-privileges:true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
-    restart: "no"
+    restart: 'no'
 
   backend:
     <<: *app-hardening
@@ -146,15 +150,15 @@ services:
       context: .
       dockerfile: Dockerfile
       target: backend
-    user: "1000:1000"
+    user: '1000:1000'
     environment:
       <<: *backend-environment
       INSTANCE_ID: backend-compose
-      OCPP_ENABLED: "true"
-      OUTBOX_WORKER_ENABLED: "false"
-      OUTBOX_WORKER_REQUIRED: "true"
-      RETENTION_ENABLED: "false"
-      SCHEDULER_ENABLED: "true"
+      OCPP_ENABLED: 'true'
+      OUTBOX_WORKER_ENABLED: 'false'
+      OUTBOX_WORKER_REQUIRED: 'true'
+      RETENTION_ENABLED: 'false'
+      SCHEDULER_ENABLED: 'true'
     depends_on:
       charger-simulator:
         condition: service_healthy
@@ -163,9 +167,9 @@ services:
       redis:
         condition: service_healthy
     ports:
-      - "8000:8000"
-      - "9000:9000"
-    restart: "on-failure:5"
+      - '8000:8000'
+      - '9000:9000'
+    restart: 'on-failure:5'
     stop_grace_period: 35s
 
   outbox-worker:
@@ -174,26 +178,34 @@ services:
       context: .
       dockerfile: Dockerfile
       target: backend
-    user: "1000:1000"
-    command: ["node", "dist/outbox-worker.main.js"]
+    user: '1000:1000'
+    command: ['node', 'dist/outbox-worker.main.js']
     environment:
       <<: *backend-environment
       INSTANCE_ID: outbox-worker-compose
-      OCPP_ENABLED: "false"
+      OCPP_ENABLED: 'false'
       OTEL_SERVICE_NAME: solis-outbox-worker
-      OUTBOX_WORKER_ENABLED: "true"
-      OUTBOX_WORKER_REQUIRED: "false"
-      RETENTION_ENABLED: "false"
-      SCHEDULER_ENABLED: "false"
+      OUTBOX_WORKER_ENABLED: 'true'
+      OUTBOX_WORKER_REQUIRED: 'false'
+      RETENTION_ENABLED: 'false'
+      SCHEDULER_ENABLED: 'false'
     depends_on:
       database-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-    restart: "on-failure:5"
+    expose:
+      - '9100'
+    restart: 'on-failure:5'
     stop_grace_period: 35s
     healthcheck:
-      test: ["CMD", "node", "-e", "process.kill(1, 0)"]
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:9100/metrics',{headers:{authorization:'Bearer
+          '+process.env.METRICS_AUTH_SECRET}}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))
       interval: 10s
       timeout: 3s
       retries: 10
@@ -204,14 +216,88 @@ services:
       context: .
       dockerfile: apps/admin-web/Dockerfile
       target: runtime
-    user: "101:101"
+    user: '101:101'
     depends_on:
       backend:
         condition: service_healthy
     ports:
-      - "4173:8080"
-    restart: "on-failure:5"
+      - '4173:8080'
+    restart: 'on-failure:5'
 
+  otel-collector:
+    <<: *app-hardening
+    profiles: ['observability']
+    image: otel/opentelemetry-collector-contrib:0.155.0@sha256:4935caa35e9a4cb387e35732e8fb22b2b5759af8d12e7043357f03837f6e8df5
+    user: '10001:10001'
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    volumes:
+      - ./ops/observability/otel-collector.yml:/etc/otelcol-contrib/config.yaml:ro
+    ports:
+      - '4317:4317'
+      - '4318:4318'
+    restart: 'on-failure:5'
+    healthcheck:
+      test: ['CMD', '/otelcol-contrib', 'validate', '--config=/etc/otelcol-contrib/config.yaml']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  prometheus:
+    <<: *app-hardening
+    profiles: ['observability']
+    image: prom/prometheus:v3.12.0-distroless@sha256:f39df5334dee301b885f77e0ff1159f5d8a43bf9db518f885544594799a1e3c2
+    user: '65532:65532'
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    volumes:
+      - ./.local/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/observability/prometheus/alerts.yml:/etc/prometheus/rules/solis.yml:ro
+      - solis_prometheus_data:/prometheus
+    depends_on:
+      backend:
+        condition: service_healthy
+      outbox-worker:
+        condition: service_healthy
+    ports:
+      - '9090:9090'
+    restart: 'on-failure:5'
+    healthcheck:
+      test: ['CMD', '/bin/promtool', 'check', 'ready', '--url=http://127.0.0.1:9090']
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  grafana:
+    <<: *app-hardening
+    profiles: ['observability']
+    image: grafana/grafana:13.1.0@sha256:121a7a9ece6dc10b969f1f96eed64b4f07dfac0d0b8abc070f7cb83bbde86f63
+    user: '472:472'
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_PLUGINS_PREINSTALL_DISABLED: 'true'
+      GF_SECURITY_ADMIN_PASSWORD: '${GRAFANA_ADMIN_PASSWORD:-local-grafana-change-me}'
+      GF_SECURITY_ADMIN_USER: '${GRAFANA_ADMIN_USER:-admin}'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - ./ops/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - solis_grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+    restart: 'on-failure:5'
+    healthcheck:
+      test: ['CMD-SHELL', 'wget --quiet --spider http://127.0.0.1:3000/api/health']
+      interval: 15s
+      timeout: 5s
+      retries: 10
 volumes:
   solis_postgres_data:
   solis_redis_data:
+  solis_prometheus_data:
+  solis_grafana_data:

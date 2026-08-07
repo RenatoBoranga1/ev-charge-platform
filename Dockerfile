@@ -80,7 +80,7 @@ FROM runtime AS backend
 
 COPY --from=build --chown=node:node /opt/solis/backend ./
 USER node
-EXPOSE 8000 9000
+EXPOSE 8000 9000 9100
 HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=20 \
   CMD node -e "fetch('http://127.0.0.1:8000/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
 CMD ["node", "dist/main.js"]

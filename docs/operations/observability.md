@@ -60,3 +60,34 @@ Database pool/query, charging, payment, Outbox and administrative metric definit
 6. Stop the collector and verify domain requests continue while the telemetry failure is observable.
 
 Do not enable verbose telemetry or a console exporter in a deployed profile. Retention, access and export destinations must follow the production-data handling policy.
+
+## Local observability profile
+
+Prepare the ignored Prometheus configuration and start the optional profile:
+
+```powershell
+$env:METRICS_AUTH_SECRET="a-local-secret-with-at-least-16-characters"
+pnpm observability:prepare
+docker compose --profile observability up --build -d
+```
+
+The basic profile remains PostgreSQL/PostGIS, Redis, Mailpit, backend, Outbox worker, simulator and admin web. The `observability` profile adds:
+
+- Prometheus on `http://localhost:9090` with seven-day local retention;
+- Grafana on `http://localhost:3000`, authenticated with `GRAFANA_ADMIN_USER` and `GRAFANA_ADMIN_PASSWORD`;
+- OpenTelemetry Collector OTLP/gRPC on `4317` and OTLP/HTTP on `4318`.
+
+Set `TRACING_ENABLED=true` before startup to send backend and worker traces to the local collector. The collector debug exporter is for local validation only. A deployed environment must use a protected HTTPS collector endpoint and an approved storage/export destination.
+
+Prometheus scrapes the API and the dedicated authenticated Outbox worker endpoint on the private Compose network. The scrape credential is rendered into `.local/observability/prometheus.yml`, which is ignored by Git. It never appears in the versioned template or command output.
+
+Grafana provisions four read-only dashboards: overview, charging/OCPP, payments, and Outbox/infrastructure. Prometheus evaluates the versioned alert rules. The local profile intentionally has no Alertmanager or notification recipient; production notification routing remains environment-specific and must be verified before relying on paging.
+
+Validate the configuration with:
+
+```powershell
+docker compose --profile observability config --quiet
+docker compose --profile observability exec prometheus /bin/promtool check rules /etc/prometheus/rules/solis.yml
+```
+
+The initial SLI definitions and error-budget policy are in `docs/operations/slos.md`.

@@ -71,6 +71,7 @@ export interface Environment {
   outboxStreamKey: string;
   outboxStreamMaxLength: number;
   outboxWorkerEnabled: boolean;
+  outboxWorkerMetricsPort: number;
   outboxWorkerRequired: boolean;
   paymentReconciliationEnabled: boolean;
   paymentReconciliationIntervalMs: number;
@@ -583,6 +584,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       'OUTBOX_STREAM_MAX_LENGTH',
     ),
     outboxWorkerEnabled,
+    outboxWorkerMetricsPort: positiveInteger(
+      source.OUTBOX_WORKER_METRICS_PORT,
+      9_100,
+      'OUTBOX_WORKER_METRICS_PORT',
+    ),
     outboxWorkerRequired: booleanValue(
       source.OUTBOX_WORKER_REQUIRED,
       deployed,
