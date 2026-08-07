@@ -24,7 +24,9 @@ There is no API-to-mock fallback.
 - Protocols: OCPP authentication, timeouts, duplicate-connection policy,
   `OCPP_MESSAGE_RATE_LIMIT` and `OCPP_REMOTE_COMMAND_RATE_LIMIT`.
 - Operations: logging, metrics, tracing, Swagger and graceful shutdown.
-- Workers: Outbox, scheduler, reconciliation, retention and backup flags. Retention has
+- Workers: `OUTBOX_WORKER_ENABLED` starts the worker in the current process, while
+  `OUTBOX_WORKER_REQUIRED` makes API readiness require a routable external worker.
+  Scheduler, reconciliation, retention and backup have independent flags. Retention has
   per-category periods, dry-run, batch, pause and maximum-batch controls.
 - Secrets: provider, current key ID and optional time-bounded previous version.
 

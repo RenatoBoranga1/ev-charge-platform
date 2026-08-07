@@ -1,13 +1,16 @@
-FROM node:22.13.1-bookworm-slim
+# syntax=docker/dockerfile:1.7
+
+ARG NODE_IMAGE=node:22.13.1-bookworm-slim@sha256:83fdfa2a4de32d7f8d79829ea259bd6a4821f8b2d123204ac467fbe3966450fc
+
+FROM ${NODE_IMAGE} AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 WORKDIR /app
 
 RUN apt-get update && apt-get install --yes --no-install-recommends openssl \
-  && rm -rf /var/lib/apt/lists/*
-
-RUN npm install --global pnpm@10.15.1
+  && rm -rf /var/lib/apt/lists/* \
+  && npm install --global pnpm@10.15.1
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml turbo.json tsconfig.base.json ./
 COPY apps/admin-web/package.json apps/admin-web/package.json
@@ -18,7 +21,8 @@ COPY packages/admin-contracts packages/admin-contracts
 COPY packages/database packages/database
 COPY packages/design-tokens packages/design-tokens
 
-RUN pnpm install --frozen-lockfile && pnpm rebuild argon2
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+  pnpm install --frozen-lockfile && pnpm rebuild argon2
 
 COPY apps/backend apps/backend
 COPY apps/charger-simulator apps/charger-simulator
@@ -27,8 +31,56 @@ RUN pnpm --filter @solis/admin-contracts build \
   && pnpm --filter @solis/design-tokens build \
   && pnpm --filter @solis/database build \
   && pnpm --filter @solis/backend build \
-  && pnpm --filter @solis/charger-simulator build
+  && pnpm --filter @solis/charger-simulator build \
+  && pnpm --filter @solis/backend deploy --prod --legacy /opt/solis/backend \
+  && source_prisma_client="$(find /app/node_modules/.pnpm -maxdepth 1 -type d -name '@prisma+client@*' -print -quit)" \
+  && deployed_prisma_client="$(find /opt/solis/backend/node_modules/.pnpm -maxdepth 1 -type d -name '@prisma+client@*' -print -quit)" \
+  && test -n "$source_prisma_client" \
+  && test -n "$deployed_prisma_client" \
+  && mkdir -p "$deployed_prisma_client/node_modules/.prisma" \
+  && cp -a "$source_prisma_client/node_modules/.prisma/client" "$deployed_prisma_client/node_modules/.prisma/" \
+  && rm -rf /opt/solis/backend/src /opt/solis/backend/test \
+    /opt/solis/backend/coverage /opt/solis/backend/.turbo
 
-EXPOSE 8000 8100 9000
+FROM build AS migrations
 
-CMD ["node", "apps/backend/dist/main.js"]
+ENV NODE_ENV=production
+USER node
+CMD ["pnpm", "--filter", "@solis/database", "migrate:deploy"]
+
+FROM ${NODE_IMAGE} AS runtime
+
+ARG BUILD_DATE="unknown"
+ARG VCS_REF="unknown"
+ARG VERSION="0.1.0"
+
+LABEL org.opencontainers.image.created=$BUILD_DATE \
+  org.opencontainers.image.revision=$VCS_REF \
+  org.opencontainers.image.source="https://github.com/RenatoBoranga1/ev-charge-platform" \
+  org.opencontainers.image.title="Solis Plataformas" \
+  org.opencontainers.image.version=$VERSION
+
+ENV NODE_ENV=production
+WORKDIR /app
+
+RUN apt-get update && apt-get install --yes --no-install-recommends openssl \
+  && rm -rf /var/lib/apt/lists/* \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+
+FROM runtime AS simulator
+
+COPY --from=build --chown=node:node /app/apps/charger-simulator/dist ./dist
+USER node
+EXPOSE 8100
+HEALTHCHECK --interval=10s --timeout=3s --retries=10 \
+  CMD node -e "fetch('http://127.0.0.1:8100/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+CMD ["node", "dist/index.js"]
+
+FROM runtime AS backend
+
+COPY --from=build --chown=node:node /opt/solis/backend ./
+USER node
+EXPOSE 8000 9000
+HEALTHCHECK --interval=10s --timeout=5s --start-period=30s --retries=20 \
+  CMD node -e "fetch('http://127.0.0.1:8000/health/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+CMD ["node", "dist/main.js"]

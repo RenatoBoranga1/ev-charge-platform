@@ -7,6 +7,8 @@ describe('HealthService', () => {
   const count = jest.fn();
   const ping = jest.fn();
   const operationalSnapshot = jest.fn();
+  const list = jest.fn();
+  const isRoutable = jest.fn();
 
   function createSubject(runtime = new RuntimeStateService()): HealthService {
     runtime.onApplicationBootstrap();
@@ -15,6 +17,7 @@ describe('HealthService', () => {
       { ping } as never,
       runtime,
       { operationalSnapshot } as never,
+      { isRoutable, list } as never,
     );
   }
 
@@ -23,6 +26,8 @@ describe('HealthService', () => {
     count.mockReset();
     ping.mockReset();
     operationalSnapshot.mockReset();
+    list.mockReset();
+    isRoutable.mockReset();
     queryRaw.mockResolvedValueOnce([{ result: 1 }]).mockResolvedValueOnce([{ unresolved: 0 }]);
     ping.mockResolvedValue('PONG');
     count.mockResolvedValue(0);
@@ -31,6 +36,8 @@ describe('HealthService', () => {
       listening: true,
       pendingCommands: 0,
     });
+    list.mockResolvedValue([]);
+    isRoutable.mockReturnValue(false);
   });
 
   it('keeps liveness independent of external dependencies', () => {
@@ -57,6 +64,23 @@ describe('HealthService', () => {
     expect(JSON.stringify(failed)).not.toContain('secret database topology');
   });
 
+  it('requires a routable external Outbox worker when configured', async () => {
+    const originalEnabled = environment.outboxWorkerEnabled;
+    const originalRequired = environment.outboxWorkerRequired;
+    environment.outboxWorkerEnabled = false;
+    environment.outboxWorkerRequired = true;
+    list.mockResolvedValue([{ instanceId: 'worker-1', status: 'READY' }]);
+    isRoutable.mockReturnValue(true);
+    try {
+      const result = await createSubject().readiness();
+      expect(result.checks.outboxWorker.status).toBe('up');
+      expect(result.status).toBe('ok');
+      expect(list).toHaveBeenCalledWith('solis-outbox-worker');
+    } finally {
+      environment.outboxWorkerEnabled = originalEnabled;
+      environment.outboxWorkerRequired = originalRequired;
+    }
+  });
   it('reports draining and missing explicitly enabled workers', async () => {
     const runtime = new RuntimeStateService();
     const service = createSubject(runtime);

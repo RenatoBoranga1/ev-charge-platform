@@ -3,6 +3,7 @@ import { OutboxStatus } from '@solis/database';
 
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import { InstanceRegistry } from '../distributed/instance-registry.service';
 import { Ocpp16CentralSystemService } from '../ocpp/ocpp16-central-system.service';
 import { RedisService } from '../redis/redis.service';
 import { RuntimeStateService } from '../runtime/runtime-state.service';
@@ -35,6 +36,7 @@ export class HealthService {
     private readonly redis: RedisService,
     private readonly runtime: RuntimeStateService,
     private readonly ocpp: Ocpp16CentralSystemService,
+    private readonly instances: InstanceRegistry,
   ) {}
 
   live(): { service: 'solis-backend'; status: 'ok'; uptimeSeconds: number } {
@@ -46,7 +48,7 @@ export class HealthService {
   }
 
   async readiness(): Promise<ReadinessSnapshot> {
-    const [database, redis, migrations, outbox] = await Promise.all([
+    const [database, redis, migrations, outbox, outboxWorker] = await Promise.all([
       this.check(() => this.prisma.$queryRaw`SELECT 1`),
       this.check(() => this.redis.ping()),
       this.check(async () => {
@@ -58,6 +60,7 @@ export class HealthService {
         if ((rows[0]?.unresolved ?? 1) !== 0) throw new Error('Unresolved migration.');
       }),
       this.outboxHealth(),
+      this.outboxWorkerHealth(),
     ]);
     const ocppSnapshot = this.ocpp.operationalSnapshot();
     const ocpp: ReadinessSnapshot['checks']['ocpp'] = environment.ocppEnabled
@@ -66,9 +69,7 @@ export class HealthService {
           status: ocppSnapshot.listening ? 'up' : 'down',
         }
       : { status: 'disabled' };
-    const outboxWorker: ComponentHealth = environment.outboxWorkerEnabled
-      ? { status: this.runtime.componentReady('outbox-worker') ? 'up' : 'down' }
-      : { status: 'disabled' };
+
     const jobsRequired = environment.schedulerEnabled && environment.paymentReconciliationEnabled;
     const jobs: ComponentHealth = jobsRequired
       ? { status: this.runtime.componentReady('scheduler') ? 'up' : 'down' }
@@ -88,6 +89,18 @@ export class HealthService {
     };
   }
 
+  private async outboxWorkerHealth(): Promise<ComponentHealth> {
+    if (environment.outboxWorkerEnabled) {
+      return { status: this.runtime.componentReady('outbox-worker') ? 'up' : 'down' };
+    }
+    if (!environment.outboxWorkerRequired) return { status: 'disabled' };
+    return this.check(async () => {
+      const workers = await this.instances.list('solis-outbox-worker');
+      if (!workers.some((worker) => this.instances.isRoutable(worker))) {
+        throw new Error('No routable Outbox worker.');
+      }
+    });
+  }
   private async outboxHealth(): Promise<ReadinessSnapshot['checks']['outbox']> {
     const startedAt = performance.now();
     try {

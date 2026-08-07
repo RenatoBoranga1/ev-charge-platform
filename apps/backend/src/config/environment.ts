@@ -71,6 +71,7 @@ export interface Environment {
   outboxStreamKey: string;
   outboxStreamMaxLength: number;
   outboxWorkerEnabled: boolean;
+  outboxWorkerRequired: boolean;
   paymentReconciliationEnabled: boolean;
   paymentReconciliationIntervalMs: number;
   paymentWebhookSecret: string;
@@ -313,15 +314,14 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     'development-csrf-secret-change-me-now',
     deployed,
   );
-  const metricsAuthSecrets =
-    metricsEnabled
-      ? requiredSecret(
-          secrets,
-          'METRICS_AUTH_SECRET',
-          'development-metrics-auth-secret-change-me',
-          deployed,
-        )
-      : undefined;
+  const metricsAuthSecrets = metricsEnabled
+    ? requiredSecret(
+        secrets,
+        'METRICS_AUTH_SECRET',
+        'development-metrics-auth-secret-change-me',
+        deployed,
+      )
+    : undefined;
   if (historyCursorSecrets.current.value === jwtAccessSecrets.current.value) {
     throw new Error('HISTORY_CURSOR_SECRET must differ from JWT_ACCESS_SECRET.');
   }
@@ -443,7 +443,9 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     'INSTANCE_REGISTRY_TTL_MS',
   );
   if (instanceRegistryTtlMs < instanceRegistryHeartbeatMs * 2) {
-    throw new Error('INSTANCE_REGISTRY_TTL_MS must be at least twice INSTANCE_REGISTRY_HEARTBEAT_MS.');
+    throw new Error(
+      'INSTANCE_REGISTRY_TTL_MS must be at least twice INSTANCE_REGISTRY_HEARTBEAT_MS.',
+    );
   }
   const ocppOwnershipHeartbeatMs = positiveInteger(
     source.OCPP_OWNERSHIP_HEARTBEAT_MS,
@@ -581,6 +583,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       'OUTBOX_STREAM_MAX_LENGTH',
     ),
     outboxWorkerEnabled,
+    outboxWorkerRequired: booleanValue(
+      source.OUTBOX_WORKER_REQUIRED,
+      deployed,
+      'OUTBOX_WORKER_REQUIRED',
+    ),
     paymentReconciliationEnabled: booleanValue(
       source.PAYMENT_RECONCILIATION_ENABLED,
       false,
@@ -619,16 +626,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       50,
       'RETENTION_BATCH_PAUSE_MS',
     ),
-    retentionBatchSize: positiveInteger(
-      source.RETENTION_BATCH_SIZE,
-      500,
-      'RETENTION_BATCH_SIZE',
-    ),
-    retentionDlqDays: nonNegativeInteger(
-      source.RETENTION_DLQ_DAYS,
-      0,
-      'RETENTION_DLQ_DAYS',
-    ),
+    retentionBatchSize: positiveInteger(source.RETENTION_BATCH_SIZE, 500, 'RETENTION_BATCH_SIZE'),
+    retentionDlqDays: nonNegativeInteger(source.RETENTION_DLQ_DAYS, 0, 'RETENTION_DLQ_DAYS'),
     retentionDryRun: booleanValue(source.RETENTION_DRY_RUN, true, 'RETENTION_DRY_RUN'),
     retentionEnabled: booleanValue(source.RETENTION_ENABLED, false, 'RETENTION_ENABLED'),
     retentionIntervalMs: positiveInteger(

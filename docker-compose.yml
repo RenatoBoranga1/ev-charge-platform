@@ -1,14 +1,68 @@
+x-backend-environment: &backend-environment
+  APP_VERSION: 0.1.0-local
+  BACKEND_INTERNAL_URL: http://backend:8000
+  BUILD_COMMIT: local-compose
+  BUILD_TIME: local-compose
+  CHARGER_SIMULATOR_URL: http://charger-simulator:8100
+  CORS_ORIGINS: http://localhost:4173,http://localhost:8081,http://localhost:19006
+  DATABASE_URL: postgresql://solis:solis@postgres:5432/solis?schema=public
+  DEFAULT_TENANT_SLUG: solis
+  DEMO_ADMIN_PASSWORD: solis-admin-demo
+  DEMO_USER_PASSWORD: solis-demo
+  EVENT_BUS_DRIVER: redis-streams
+  HISTORY_CURSOR_SECRET: local-compose-history-cursor-secret-change-me
+  JWT_ACCESS_SECRET: local-compose-secret-change-before-production
+  MAXIMUM_MONEY_MINOR: "100000000000"
+  NODE_ENV: development
+  OTEL_SERVICE_NAME: solis-backend
+  OCPP_AUTH_MODE: basic
+  OCPP_COMMAND_TIMEOUT_MS: "15000"
+  OCPP_DEMO_PASSWORD: solis-ocpp-demo
+  OCPP_DUPLICATE_CONNECTION_POLICY: replace
+  OCPP_IDLE_TIMEOUT_MS: "120000"
+  OCPP_MAX_PAYLOAD_BYTES: "65536"
+  OCPP_MESSAGE_RATE_LIMIT: "120"
+  OCPP_PORT: "9000"
+  PAYMENT_RECONCILIATION_ENABLED: "false"
+  PAYMENT_RECONCILIATION_INTERVAL_MS: "900000"
+  PAYMENTS_MODE: mock
+  PAYMENT_WEBHOOK_SECRET: local-compose-payment-webhook-secret-change-me
+  PAYMENT_WEBHOOK_TOLERANCE_SECONDS: "300"
+  PORT: "8000"
+  REDIS_URL: redis://redis:6379
+  REFRESH_TOKEN_TTL_DAYS: "30"
+  SEED_DEMO_DATA: "true"
+  SIMULATOR_SCENARIO: normal
+  SIMULATOR_SECRET: local-simulator-secret
+
+x-app-hardening: &app-hardening
+  cap_drop:
+    - ALL
+  init: true
+  pids_limit: 256
+  read_only: true
+  security_opt:
+    - no-new-privileges:true
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,size=64m
+
 services:
   postgres:
-    image: postgis/postgis:16-3.5
+    <<: *app-hardening
+    image: postgis/postgis:16-3.5@sha256:f7679289c0a8cd8b39cf2e50d2b2bda798e37fc9f43bc59665141851020d6a8e
     environment:
       POSTGRES_DB: solis
       POSTGRES_PASSWORD: solis
       POSTGRES_USER: solis
+    user: "999:999"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+      - /var/run/postgresql:rw,noexec,nosuid,size=16m
     ports:
       - "5432:5432"
     volumes:
       - solis_postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U solis -d solis"]
       interval: 5s
@@ -16,12 +70,15 @@ services:
       retries: 20
 
   redis:
-    image: redis:7.4.9-alpine3.21
+    <<: *app-hardening
+    image: redis:7.4.9-alpine3.21@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
     command: ["redis-server", "--appendonly", "yes"]
+    user: "999:999"
     ports:
       - "6379:6379"
     volumes:
       - solis_redis_data:/data
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -29,10 +86,13 @@ services:
       retries: 20
 
   mailpit:
-    image: axllent/mailpit:v1.30.3
+    <<: *app-hardening
+    image: axllent/mailpit:v1.30.3@sha256:956d688cbd13dca36c72d8e94c34d6d1cdf4a005aa6aa4ff6edaaac56c34d8df
+    user: "1000:1000"
     ports:
       - "1025:1025"
       - "8025:8025"
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
@@ -40,112 +100,118 @@ services:
       retries: 10
 
   charger-simulator:
+    <<: *app-hardening
     build:
       context: .
       dockerfile: Dockerfile
-    command: ["node", "apps/charger-simulator/dist/index.js"]
+      target: simulator
+    user: "1000:1000"
     environment:
-      METER_INTERVAL_MS: 1000
-      PORT: 8100
+      METER_INTERVAL_MS: "1000"
+      PORT: "8100"
       SIMULATOR_SCENARIO: normal
       SIMULATOR_SECRET: local-simulator-secret
     ports:
       - "8100:8100"
     restart: "on-failure:5"
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://localhost:8100/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
-        ]
-      interval: 5s
-      timeout: 5s
-      retries: 20
+    stop_grace_period: 35s
 
-  backend:
+  database-init:
     build:
       context: .
       dockerfile: Dockerfile
+      target: migrations
+    user: "1000:1000"
     environment:
-      BACKEND_INTERNAL_URL: http://backend:8000
-      CHARGER_SIMULATOR_URL: http://charger-simulator:8100
-      CORS_ORIGINS: http://localhost:4173,http://localhost:8081,http://localhost:19006
-      DATABASE_URL: postgresql://solis:solis@postgres:5432/solis?schema=public
-      DEFAULT_TENANT_SLUG: solis
-      DEMO_ADMIN_PASSWORD: solis-admin-demo
-      DEMO_USER_PASSWORD: solis-demo
-      HISTORY_CURSOR_SECRET: local-compose-history-cursor-secret-change-me
-      JWT_ACCESS_SECRET: local-compose-secret-change-before-production
-      NODE_ENV: development
-      OCPP_AUTH_MODE: basic
-      OCPP_COMMAND_TIMEOUT_MS: 15000
-      OCPP_DEMO_PASSWORD: solis-ocpp-demo
-      OCPP_DUPLICATE_CONNECTION_POLICY: replace
-      OCPP_ENABLED: "true"
-      OCPP_IDLE_TIMEOUT_MS: 120000
-      OCPP_MAX_PAYLOAD_BYTES: 65536
-      OCPP_MESSAGE_RATE_LIMIT: 120
-      OCPP_PORT: 9000
-      PORT: 8000
-      PAYMENTS_MODE: mock
-      PAYMENT_WEBHOOK_SECRET: local-compose-payment-webhook-secret-change-me
-      PAYMENT_WEBHOOK_TOLERANCE_SECONDS: 300
-      PAYMENT_RECONCILIATION_ENABLED: "false"
-      PAYMENT_RECONCILIATION_INTERVAL_MS: 900000
-      MAXIMUM_MONEY_MINOR: 100000000000
-      REDIS_URL: redis://redis:6379
-      REFRESH_TOKEN_TTL_DAYS: 30
-      SEED_DEMO_DATA: "true"
-      SIMULATOR_SCENARIO: normal
-      SIMULATOR_SECRET: local-simulator-secret
+      <<: *backend-environment
     command:
       - sh
       - -c
       - >-
         pnpm --filter @solis/database migrate:deploy &&
-        pnpm --filter @solis/database seed &&
-        node apps/backend/dist/main.js
+        pnpm --filter @solis/database seed
+    depends_on:
+      postgres:
+        condition: service_healthy
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    restart: "no"
+
+  backend:
+    <<: *app-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    user: "1000:1000"
+    environment:
+      <<: *backend-environment
+      INSTANCE_ID: backend-compose
+      OCPP_ENABLED: "true"
+      OUTBOX_WORKER_ENABLED: "false"
+      OUTBOX_WORKER_REQUIRED: "true"
+      RETENTION_ENABLED: "false"
+      SCHEDULER_ENABLED: "true"
     depends_on:
       charger-simulator:
         condition: service_healthy
-      postgres:
-        condition: service_healthy
+      database-init:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     ports:
       - "8000:8000"
       - "9000:9000"
     restart: "on-failure:5"
+    stop_grace_period: 35s
+
+  outbox-worker:
+    <<: *app-hardening
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: backend
+    user: "1000:1000"
+    command: ["node", "dist/outbox-worker.main.js"]
+    environment:
+      <<: *backend-environment
+      INSTANCE_ID: outbox-worker-compose
+      OCPP_ENABLED: "false"
+      OTEL_SERVICE_NAME: solis-outbox-worker
+      OUTBOX_WORKER_ENABLED: "true"
+      OUTBOX_WORKER_REQUIRED: "false"
+      RETENTION_ENABLED: "false"
+      SCHEDULER_ENABLED: "false"
+    depends_on:
+      database-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: "on-failure:5"
+    stop_grace_period: 35s
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://localhost:8000/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
-        ]
+      test: ["CMD", "node", "-e", "process.kill(1, 0)"]
       interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 30s
+      timeout: 3s
+      retries: 10
 
   admin-web:
+    <<: *app-hardening
     build:
       context: .
       dockerfile: apps/admin-web/Dockerfile
+      target: runtime
+    user: "101:101"
     depends_on:
       backend:
         condition: service_healthy
     ports:
       - "4173:8080"
     restart: "on-failure:5"
-    healthcheck:
-      test: ["CMD", "wget", "--quiet", "--spider", "http://127.0.0.1:8080/healthz"]
-      interval: 10s
-      timeout: 3s
-      retries: 10
+
 volumes:
   solis_postgres_data:
   solis_redis_data:

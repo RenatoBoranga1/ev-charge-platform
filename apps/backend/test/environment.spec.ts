@@ -42,6 +42,7 @@ describe('loadEnvironment', () => {
     expect(result.requireTls).toBe(true);
     expect(result.swaggerEnabled).toBe(false);
     expect(result.trustProxyHops).toBe(1);
+    expect(result.outboxWorkerRequired).toBe(true);
   });
 
   it('keeps staging production-like and rejects local-only providers', () => {
@@ -197,9 +198,9 @@ describe('loadEnvironment', () => {
   });
 
   it('validates deployed trace export and sample ratio', () => {
-    expect(() =>
-      loadEnvironment({ ...productionEnvironment(), TRACING_ENABLED: 'true' }),
-    ).toThrow('Tracing requires OTEL_EXPORTER_OTLP_TRACES_ENDPOINT');
+    expect(() => loadEnvironment({ ...productionEnvironment(), TRACING_ENABLED: 'true' })).toThrow(
+      'Tracing requires OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
+    );
     expect(() =>
       loadEnvironment({
         ...productionEnvironment(),
