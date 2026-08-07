@@ -247,7 +247,7 @@ limitações.
   comandos permanecem bloqueados até suporte comprovado no adaptador.
 - O adaptador cobre o recorte minimo solicitado de OCPP 1.6J, nao e uma implementacao completa nem certificada pela Open Charge Alliance.
 - TLS/mTLS deve terminar em proxy ou load balancer na producao; o Compose local expoe WebSocket sem TLS.
-- Conexoes e comandos pendentes OCPP residem em memoria de uma instancia. Escala horizontal exigira ownership distribuido e roteamento de comandos por broker ou Redis.
+- O socket e os waiters de frames OCPP residem na instancia owner; ownership com lease/fencing e comandos remotos sao coordenados por Redis Streams. Troca de owner durante um comando pode produzir timeout seguro e exige retry idempotente.
 - Start local autonomo sem `ChargingSession` previamente correlacionada e perfis como Smart Charging, Firmware Management e Diagnostics nao fazem parte deste recorte.
 - Respostas OCPP repetidas sao persistidas, mas ainda nao existe politica automatica de retencao para `ocpp_messages`.
 - O simulador mantem estado em memoria e reinicia limpo.

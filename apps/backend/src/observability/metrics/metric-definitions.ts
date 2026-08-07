@@ -52,6 +52,8 @@ export const metricDefinitions = {
   ocpp_connected_charge_points: gauge('Currently connected OCPP charge points.'),
   ocpp_connections_total: counter('OCPP charge point connections.'),
   ocpp_disconnections_total: counter('OCPP charge point disconnections.'),
+  ocpp_distributed_command_errors_total: counter('Distributed OCPP command routing failures.', ['operation']),
+  ocpp_distributed_commands_total: counter('Distributed OCPP command outcomes.', ['action', 'result']),
   ocpp_duplicate_connections_total: counter('OCPP duplicate connections.', ['policy']),
   ocpp_invalid_messages_total: counter('Rejected or invalid OCPP messages.'),
   ocpp_messages_total: counter('Processed OCPP messages.', ['action', 'result']),

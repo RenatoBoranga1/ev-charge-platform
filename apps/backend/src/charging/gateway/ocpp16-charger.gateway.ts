@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 
-import { Ocpp16CentralSystemService } from '../../ocpp/ocpp16-central-system.service';
+import { DistributedOcppCommandRouter } from '../../ocpp/distributed-ocpp-command-router.service';
 import {
   ChargerGateway,
   type RegisterConnectorCommand,
@@ -11,19 +11,19 @@ import {
 
 @Injectable()
 export class Ocpp16ChargerGateway extends ChargerGateway {
-  constructor(private readonly centralSystem: Ocpp16CentralSystemService) {
+  constructor(private readonly commandRouter: DistributedOcppCommandRouter) {
     super();
   }
 
   async registerConnector(command: RegisterConnectorCommand): Promise<void> {
-    await this.centralSystem.assertConnectorConnected(command.connectorId);
+    await this.commandRouter.assertConnectorConnected(command.connectorId);
   }
 
   start(command: StartChargeCommand): Promise<StartChargeResult> {
-    return this.centralSystem.startSession(command.connectorId, command.sessionId);
+    return this.commandRouter.startSession(command.connectorId, command.sessionId);
   }
 
   async stop(sessionId: string): Promise<StopChargeResult> {
-    return { meterStopWh: await this.centralSystem.stopSession(sessionId) };
+    return { meterStopWh: await this.commandRouter.stopSession(sessionId) };
   }
-}
+}

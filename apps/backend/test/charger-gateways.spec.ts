@@ -6,16 +6,16 @@ import type { PrismaService } from '../src/database/prisma.service';
 import { Ocpp16ChargerGateway } from '../src/charging/gateway/ocpp16-charger.gateway';
 import { RoutingChargerGateway } from '../src/charging/gateway/routing-charger.gateway';
 import type { SimulatorChargerGateway } from '../src/charging/gateway/simulator-charger.gateway';
-import type { Ocpp16CentralSystemService } from '../src/ocpp/ocpp16-central-system.service';
+import type { DistributedOcppCommandRouter } from '../src/ocpp/distributed-ocpp-command-router.service';
 
 describe('charging gateway adapters', () => {
-  it('maps the generic gateway contract to the OCPP central system', async () => {
-    const central = {
+  it('maps the generic gateway contract to the distributed OCPP router', async () => {
+    const commandRouter = {
       assertConnectorConnected: jest.fn().mockResolvedValue(undefined),
       startSession: jest.fn().mockResolvedValue({ meterStartWh: 10n, powerKw: 3 }),
       stopSession: jest.fn().mockResolvedValue(20n),
-    } as unknown as Ocpp16CentralSystemService;
-    const gateway = new Ocpp16ChargerGateway(central);
+    } as unknown as DistributedOcppCommandRouter;
+    const gateway = new Ocpp16ChargerGateway(commandRouter);
     const command = {
       callbackUrl: 'http://internal',
       connectorId: 'connector',
@@ -35,9 +35,9 @@ describe('charging gateway adapters', () => {
       powerKw: 3,
     });
     await expect(gateway.stop('session')).resolves.toEqual({ meterStopWh: 20n });
-    expect(central.assertConnectorConnected).toHaveBeenCalledWith('connector');
-    expect(central.startSession).toHaveBeenCalledWith('connector', 'session');
-    expect(central.stopSession).toHaveBeenCalledWith('session');
+    expect(commandRouter.assertConnectorConnected).toHaveBeenCalledWith('connector');
+    expect(commandRouter.startSession).toHaveBeenCalledWith('connector', 'session');
+    expect(commandRouter.stopSession).toHaveBeenCalledWith('session');
   });
 
   it('routes connector and session commands by persisted protocol', async () => {
