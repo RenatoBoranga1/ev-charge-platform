@@ -1,33 +1,31 @@
 # Runbook: deployment rollback
 
-## Symptoms and impact
+## Symptoms
+A newly promoted version causes readiness failures, elevated error/latency, Outbox backlog, incorrect OCPP ownership, charging/payment invariant failures or data-access regressions.
 
-Use this runbook when a newly promoted version causes readiness failures, elevated error rate or latency, growing Outbox backlog, incorrect OCPP ownership, charging/payment invariant failures or data-access regressions. User impact ranges from degraded administrative reads to inability to start or settle charging sessions.
+## Impact
+Impact ranges from degraded administrative reads to inability to start or settle charging. A rollback must not complete active sessions or repeat financial effects.
 
 ## Checks
+Freeze promotion; identify candidate commit, image digests, release manifest and schema version. Check probes, migrations, locks, Redis, Outbox and OCPP owners. Confirm the prior application remains compatible with the current schema.
 
-1. Freeze further promotion and identify the candidate commit, image digests and schema version from the release manifest.
-2. Check `/health/live`, `/health/ready`, `/version`, SLO burn alerts and recent structured errors by correlation ID.
-3. Check database migration status, locks, Redis availability, Outbox pending/failed/oldest age and active OCPP owners.
-4. Confirm whether any migration is incompatible with the previous application version.
+## Metrics
+Inspect availability/error-budget burn, request latency/5xx, Outbox pending age/DLQ, OCPP disconnect/command failures and payment reconciliation mismatches.
 
-## Mitigation decision
+## Logs
+Correlate structured errors by deployment version, instance and correlation ID. Preserve release evidence and never copy credentials or raw payment/OCPP payloads.
 
-- If the fault is configuration-only, restore the last known-good configuration through the authorized secret/configuration system and restart gradually.
-- If code is faulty and the schema remains backward compatible, replace the canary with the prior **digest**, then roll back remaining replicas gradually.
-- If the new schema is not backward compatible, do not start the old application. Stop traffic-changing operations and prepare a tested roll-forward migration.
-- Restore a database backup only for corruption or unrecoverable migration failure, with explicit acceptance of the recovery point and reconciliation plan.
+## Mitigation
+Restore last-known-good configuration for configuration-only faults. If code is faulty and schema backward-compatible, replace the canary with the prior immutable digest. Otherwise stop traffic-changing operations and prepare a tested roll-forward migration.
 
-Do not mark active charging sessions completed because a replica is replaced. Preserve OCPP fencing and allow ownership leases to expire or transfer normally.
+## Recovery
+Restore a backup only for corruption/unrecoverable migration failure with accepted RPO and reconciliation. Otherwise roll back/forward one canary, then expand gradually.
 
-## Recovery and validation
+## Validation
+Confirm readiness/version, auth, station listing, active sessions, OCPP routing, Outbox publishing, payment idempotency and admin tenant isolation. Monitor one normal traffic interval.
 
-1. Apply the selected rollback or roll-forward to one canary.
-2. Confirm readiness and version identity.
-3. Validate auth, station listing, active sessions, OCPP command routing, Outbox publishing, payment idempotency and admin tenant isolation.
-4. Confirm metrics return to normal and no duplicate financial or charging side effects occurred.
-5. Complete the rollout and keep heightened monitoring for at least one normal traffic interval.
+## Escalation
+Escalate immediately for cross-tenant access, duplicate charges/credits, data loss, secret exposure, incompatible schema or split-brain OCPP delivery.
 
-## Escalation and post-incident
-
-Escalate immediately for suspected cross-tenant access, duplicate charges/credits, irrecoverable data loss, exposed secrets or split-brain OCPP command delivery. Preserve logs, traces, audit records and manifests. Open a blameless postmortem with timeline, contributing conditions, recovery evidence and corrective actions.
+## Post-incident
+Preserve logs, traces, audit records and manifests. Record timeline, contributing conditions, recovery evidence and measurable corrective actions in a blameless postmortem.
