@@ -9,6 +9,7 @@ import { CommandsPage } from '../features/commands/CommandsPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DriversPage } from '../features/drivers/DriversPage';
 import { OperatorsPage } from '../features/operators/OperatorsPage';
+import { OperationsPage } from '../features/operations/OperationsPage';
 import { PaymentsPage } from '../features/payments/PaymentsPage';
 import { ReconciliationPage } from '../features/payments/ReconciliationPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
@@ -27,8 +28,7 @@ const queryClient = new QueryClient({
     queries: {
       refetchOnWindowFocus: true,
       retry: (failureCount, error) =>
-        !(error instanceof Error && 'status' in error && error.status === 403) &&
-        failureCount < 2,
+        !(error instanceof Error && 'status' in error && error.status === 403) && failureCount < 2,
       staleTime: 15_000,
     },
   },
@@ -53,18 +53,47 @@ export function App() {
               <Route index element={<DashboardPage />} />
               <Route element={<MapPage />} path="map" />
               <Route element={<StationsPage />} path="stations" />
-              <Route element={<ProtectedRoute permission="stations.create"><StationFormPage /></ProtectedRoute>} path="stations/new" />
+              <Route
+                element={
+                  <ProtectedRoute permission="stations.create">
+                    <StationFormPage />
+                  </ProtectedRoute>
+                }
+                path="stations/new"
+              />
               <Route element={<StationDetailPage />} path="stations/:stationId" />
               <Route element={<TariffsPage />} path="tariffs" />
-              <Route element={<ProtectedRoute permission="tariffs.create"><TariffFormPage /></ProtectedRoute>} path="tariffs/new" />
+              <Route
+                element={
+                  <ProtectedRoute permission="tariffs.create">
+                    <TariffFormPage />
+                  </ProtectedRoute>
+                }
+                path="tariffs/new"
+              />
               <Route element={<SessionsPage />} path="sessions" />
               <Route element={<SessionDetailPage />} path="sessions/:sessionId" />
               <Route element={<CommandsPage />} path="commands" />
               <Route element={<DriversPage />} path="drivers" />
               <Route element={<PaymentsPage />} path="payments" />
-              <Route element={<ProtectedRoute permission="payments.reconcile"><ReconciliationPage /></ProtectedRoute>} path="reconciliation" />
+              <Route
+                element={
+                  <ProtectedRoute permission="payments.reconcile">
+                    <ReconciliationPage />
+                  </ProtectedRoute>
+                }
+                path="reconciliation"
+              />
               <Route element={<OperatorsPage />} path="operators" />
               <Route element={<ReportsPage />} path="reports" />
+              <Route
+                element={
+                  <ProtectedRoute permission="operations.read">
+                    <OperationsPage />
+                  </ProtectedRoute>
+                }
+                path="operations"
+              />
               <Route element={<AuditPage />} path="audit" />
             </Route>
             <Route element={<Navigate replace to="/admin" />} path="*" />

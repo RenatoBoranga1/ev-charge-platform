@@ -137,6 +137,7 @@ jobs:
           pnpm e2e:ocpp
           pnpm e2e:payments
           pnpm e2e:admin
+          pnpm e2e:operations
       - name: Run k6 smoke workload
         run: pnpm load:smoke
 
