@@ -169,6 +169,17 @@ limitações registradas no ADR-011 não forem eliminadas ou formalmente aceitas
     set SEED_DEMO_DATA=true
     pnpm db:seed
 
+Backups locais verificaveis usam formato custom do PostgreSQL e um manifesto com
+checksum, schema e contagens criticas. O teste restaura em um banco isolado, aplica
+migrations e valida o ledger antes de remover o banco temporario:
+
+    pnpm db:backup
+    pnpm db:backup:verify
+    pnpm db:restore:test
+
+Os artefatos ficam em `.local/backups`, fora do Git. Consulte
+`docs/operations/disaster-recovery.md` para RPO/RTO e operacao segura.
+
 A migração habilita PostGIS, mantém latitude/longitude para interoperabilidade e cria uma coluna `geography(Point, 4326)` com índice GiST para busca por proximidade. Consulte `packages/database/README.md` para decisões e limitações geoespaciais.
 
 ## Qualidade
