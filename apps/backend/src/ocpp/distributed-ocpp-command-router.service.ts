@@ -15,6 +15,7 @@ import {
   type ChargePointOwnership,
   ChargePointOwnershipService,
 } from '../distributed/charge-point-ownership.service';
+import { DistributedRateLimiterService } from '../distributed/distributed-rate-limiter.service';
 import {
   InstanceRegistry,
   type ServiceInstance,
@@ -179,6 +180,7 @@ export class DistributedOcppCommandRouter
     private readonly ownership: ChargePointOwnershipService,
     private readonly instances: InstanceRegistry,
     private readonly centralSystem: Ocpp16CentralSystemService,
+    private readonly rateLimiter: DistributedRateLimiterService,
   ) {}
 
   async onApplicationBootstrap(): Promise<void> {
@@ -246,6 +248,20 @@ export class DistributedOcppCommandRouter
     sessionId: string,
     connectorId: string,
   ): Promise<DistributedResult> {
+    if (environment.rateLimitEnabled) {
+      const decision = await this.rateLimiter.consume({
+        key: target.identity,
+        limit: environment.ocppRemoteCommandRateLimit,
+        scope: 'ocpp_remote_command',
+        ttlMs: 60_000,
+      });
+      if (decision.isBlocked) {
+        throw new ServiceUnavailableException({
+          code: 'OCPP_COMMAND_RATE_LIMITED',
+          message: 'OCPP remote command rate limit exceeded.',
+        });
+      }
+    }
     const owner = await this.routableOwnership(target.chargePointId, target.identity);
     const command: DistributedCommand = {
       chargePointId: target.chargePointId,

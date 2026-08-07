@@ -24,6 +24,8 @@ module.exports = {
     'src/charging-history/history-cursor.ts',
     'src/config/**/*.ts',
     'src/distributed/charge-point-ownership.service.ts',
+    'src/distributed/distributed-lock.service.ts',
+    'src/distributed/distributed-rate-limiter.service.ts',
     'src/distributed/instance-registry.service.ts',
     'src/admin/access/admin-auth.service.ts',
     'src/admin/access/admin-permission.guard.ts',

@@ -8,6 +8,7 @@ import {
 
 import type { AuthUser } from '../src/auth/auth-user';
 import { PrismaService } from '../src/database/prisma.service';
+import { DistributedLockService } from '../src/distributed/distributed-lock.service';
 import { OutboxEventPublisher } from '../src/outbox/outbox-event.publisher';
 import { RedisService } from '../src/redis/redis.service';
 import { MockPaymentGateway } from '../src/payments/gateway/mock-payment.gateway';
@@ -26,6 +27,7 @@ const describeDatabase =
 describeDatabase('payment reconciliation with distributed locking', () => {
   const prisma = new PrismaService();
   const redis = new RedisService();
+  const locks = new DistributedLockService(redis);
   const publisher = new OutboxEventPublisher(prisma);
   const ledger = new LedgerService(new LedgerRepository(prisma), publisher);
   const wallets = new WalletService(
@@ -38,7 +40,7 @@ describeDatabase('payment reconciliation with distributed locking', () => {
   const topUps = new TopUpService(prisma, intents, gateway, wallets);
   const reconciliation = new PaymentReconciliationService(
     prisma,
-    redis,
+    locks,
     gateway,
   );
   const tenantId = randomUUID();
@@ -87,7 +89,10 @@ describeDatabase('payment reconciliation with distributed locking', () => {
   });
 
   afterAll(async () => {
-    await redis.client.del('payments:reconciliation:global');
+    await redis.client.del(
+      'solis:locks:v1:payments:reconciliation:global',
+      'solis:locks:fence:v1:payments:reconciliation:global',
+    );
     await redis.onModuleDestroy();
     await prisma.$disconnect();
   });
@@ -174,7 +179,7 @@ describeDatabase('payment reconciliation with distributed locking', () => {
 
   it('allows only one active reconciliation process', async () => {
     await redis.client.set(
-      'payments:reconciliation:global',
+      'solis:locks:v1:payments:reconciliation:global',
       'external-worker',
       'PX',
       60_000,

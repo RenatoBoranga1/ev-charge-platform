@@ -36,6 +36,9 @@ export const metricDefinitions = {
   database_pool_active: gauge('Active PostgreSQL pool connections.'),
   database_pool_waiting: gauge('PostgreSQL operations waiting for a connection.'),
   database_query_duration_seconds: histogram('PostgreSQL operation duration.', ['operation', 'result']),
+  distributed_lock_acquisitions_total: counter('Distributed job lock acquisition outcomes.', ['job', 'result']),
+  distributed_lock_releases_total: counter('Distributed job lock release outcomes.', ['job', 'result']),
+  distributed_lock_renewals_total: counter('Distributed job lock renewal outcomes.', ['job', 'result']),
   event_consumer_acknowledged_total: counter('Redis Stream entries acknowledged by consumers.', ['consumer', 'result']),
   event_consumer_failures_total: counter('Redis Stream consumer processing failures.', ['consumer']),
   event_consumer_pending_claimed: gauge('Abandoned Redis Stream entries claimed in the last poll.', ['consumer']),
@@ -76,6 +79,7 @@ export const metricDefinitions = {
   redis_operations_total: counter('Redis operations.', ['operation', 'result']),
   realtime_event_errors_total: counter('Distributed realtime event failures.', ['operation']),
   realtime_events_total: counter('Distributed realtime event outcomes.', ['event', 'result']),
+  rate_limit_decisions_total: counter('Distributed rate limit decisions.', ['scope', 'result']),
   refunds_total: counter('Refund attempts.', ['result']),
   wallet_reservation_failures_total: counter('Wallet reservation failures.', ['reason']),
 } as const satisfies Record<string, MetricDefinition>;

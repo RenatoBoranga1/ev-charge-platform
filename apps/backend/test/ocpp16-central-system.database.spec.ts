@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import {
   ChargerProtocol,
   ChargingSessionStatus,
@@ -13,6 +15,7 @@ import {
 import { environment } from '../src/config/environment';
 import { PrismaService } from '../src/database/prisma.service';
 import { ChargePointOwnershipService } from '../src/distributed/charge-point-ownership.service';
+import { DistributedRateLimiterService } from '../src/distributed/distributed-rate-limiter.service';
 import { RedisService } from '../src/redis/redis.service';
 import { Ocpp16CentralSystemService } from '../src/ocpp/ocpp16-central-system.service';
 
@@ -145,7 +148,11 @@ describeDatabase('OCPP 1.6J central system integration', () => {
   const redis = new RedisService();
   const relay = new ChargerEventRelay();
   const ownership = new ChargePointOwnershipService(redis);
-  const service = new Ocpp16CentralSystemService(prisma, relay, ownership);
+  const rateLimiter = new DistributedRateLimiterService(redis);
+  const messageRateLimitKey =
+    'solis:rate-limit:v1:ocpp_message:' +
+    createHash('sha256').update('SOLIS-OCPP-001').digest('hex');
+  const service = new Ocpp16CentralSystemService(prisma, relay, ownership, rateLimiter);
   const clients: TestChargePoint[] = [];
   const receivedEvents: ChargerEvent[] = [];
   let port: number;
@@ -157,6 +164,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     await redis.client.del(
       'solis:ocpp:owner:SOLIS-OCPP-001',
       'solis:ocpp:fence:SOLIS-OCPP-001',
+      messageRateLimitKey,
     );
     await prisma.chargePoint.update({
       data: {
@@ -177,6 +185,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
   beforeEach(async () => {
     for (const client of clients.splice(0)) await client.close();
     await new Promise((resolve) => setTimeout(resolve, 100));
+    await redis.client.del(messageRateLimitKey);
     await prisma.ocppMessage.deleteMany({ where: { chargePointId: ids.chargePoint } });
     await prisma.ocppTransaction.deleteMany({ where: { chargePointId: ids.chargePoint } });
     await prisma.chargingSession.deleteMany({
@@ -208,6 +217,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     await redis.client.del(
       'solis:ocpp:owner:SOLIS-OCPP-001',
       'solis:ocpp:fence:SOLIS-OCPP-001',
+      messageRateLimitKey,
     );
     await prisma.chargePoint.update({
       data: {
@@ -305,6 +315,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
 
     await client.close();
     await new Promise((resolve) => setTimeout(resolve, 100));
+    await redis.client.del(messageRateLimitKey);
     await prisma.chargePoint.update({
       data: { ocppEnabled: false },
       where: { id: ids.chargePoint },
@@ -326,6 +337,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     expect((await replacement.call('Heartbeat', {}))[0]).toBe(3);
     await replacement.close();
     await new Promise((resolve) => setTimeout(resolve, 100));
+    await redis.client.del(messageRateLimitKey);
     const reconnected = await connected();
     expect((await reconnected.call('Heartbeat', {}))[0]).toBe(3);
   });
@@ -700,6 +712,8 @@ describeDatabase('OCPP 1.6J central system integration', () => {
 
     const originalLimit = environment.ocppMessageRateLimit;
     environment.ocppMessageRateLimit = 1;
+    await redis.client.del(messageRateLimitKey);
+
     try {
       const limited = await connected();
       await limited.call('Heartbeat', {}, 'rate-first');

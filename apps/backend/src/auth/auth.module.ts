@@ -1,5 +1,4 @@
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 
 import { IdempotencyService } from '../common/idempotency.service';
@@ -18,8 +17,8 @@ import { AuthService } from './auth.service';
   providers: [
     AuthService,
     IdempotencyService,
-    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    JwtAuthGuard,
   ],
-  exports: [AuthService, JwtModule],
+  exports: [AuthService, JwtAuthGuard, JwtModule],
 })
 export class AuthModule {}

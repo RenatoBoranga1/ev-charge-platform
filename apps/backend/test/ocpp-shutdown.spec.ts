@@ -3,6 +3,7 @@ import type WebSocket from 'ws';
 import { ChargerEventRelay } from '../src/charging/gateway/charger-event-relay';
 import { PrismaService } from '../src/database/prisma.service';
 import type { ChargePointOwnershipService } from '../src/distributed/charge-point-ownership.service';
+import type { DistributedRateLimiterService } from '../src/distributed/distributed-rate-limiter.service';
 import { Ocpp16CentralSystemService } from '../src/ocpp/ocpp16-central-system.service';
 
 interface PendingHarness {
@@ -19,10 +20,8 @@ interface ShutdownHarness {
         chargePointId: string;
         identity: string;
         lastActivityAt: number;
-        messagesInWindow: number;
         ocppEnabled: boolean;
         processing: Promise<void>;
-        rateWindowStartedAt: number;
       };
       socket: WebSocket;
     }
@@ -40,6 +39,7 @@ describe('Ocpp16CentralSystemService shutdown', () => {
       {} as PrismaService,
       new ChargerEventRelay(),
       {} as ChargePointOwnershipService,
+      {} as DistributedRateLimiterService,
     );
     const harness = service as unknown as ShutdownHarness;
     const firstClose = jest.fn();
@@ -51,10 +51,8 @@ describe('Ocpp16CentralSystemService shutdown', () => {
       chargePointId: `charge-point-${identity}`,
       identity,
       lastActivityAt: Date.now(),
-      messagesInWindow: 0,
       ocppEnabled: true,
       processing: Promise.resolve(),
-      rateWindowStartedAt: Date.now(),
     });
     harness.connections.set('first', { context: context('first'), socket: firstSocket });
     harness.connections.set('second', { context: context('second'), socket: secondSocket });

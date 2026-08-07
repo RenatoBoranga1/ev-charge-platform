@@ -19,8 +19,10 @@ There is no API-to-mock fallback.
 
 - Identity: `APP_VERSION`, `BUILD_COMMIT`, `BUILD_TIME`, `INSTANCE_ID`.
 - Infrastructure: database, Redis, backend and simulator URLs.
-- HTTP security: CORS, cookie domain, Secure cookies, TLS, proxy hops and payload limits.
-- Protocols: OCPP authentication, limits, timeouts and duplicate-connection policy.
+- HTTP security: CORS, cookie domain, Secure cookies, TLS, proxy hops, payload limits,
+  `RATE_LIMIT_ENABLED` and `HTTP_RATE_LIMIT_PER_MINUTE`.
+- Protocols: OCPP authentication, timeouts, duplicate-connection policy,
+  `OCPP_MESSAGE_RATE_LIMIT` and `OCPP_REMOTE_COMMAND_RATE_LIMIT`.
 - Operations: logging, metrics, tracing, Swagger and graceful shutdown.
 - Workers: Outbox, scheduler, reconciliation, retention and backup flags.
 - Secrets: provider, current key ID and optional time-bounded previous version.
@@ -48,3 +50,8 @@ later implement `SecretsProvider` without changing domain consumers.
 Invalid values, missing deployed secrets, wildcard/local deployed origins, insecure deployed
 cookies, demo credentials, file secrets in deployed profiles and unsupported payment modes
 are startup errors.
+
+HTTP and OCPP limits are enforced atomically in Redis and include tenant/user or charge-point
+identity in their opaque keys. Deployed profiles require rate limiting to stay enabled. If
+Redis is unavailable, protected traffic fails closed instead of reverting to a process-local
+budget.

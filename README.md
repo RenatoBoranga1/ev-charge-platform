@@ -241,8 +241,9 @@ limitações.
 - O portal administrativo ainda não expõe CRUD visual completo de charge
   points/EVSEs/conectores, restauração de estação, resolução manual de
   conciliação ou ciclo completo de convites.
-- O realtime administrativo usa polling controlado; Socket.IO continua sendo
-  usado apenas no fluxo de recarga existente.
+- O realtime administrativo usa polling controlado. O fluxo de recarga usa
+  Socket.IO com Redis Pub/Sub entre instancias e recupera o snapshot autoritativo
+  no PostgreSQL apos reconexao.
 - Somente Remote Start e Remote Stop são executáveis pelo portal; os demais
   comandos permanecem bloqueados até suporte comprovado no adaptador.
 - O adaptador cobre o recorte minimo solicitado de OCPP 1.6J, nao e uma implementacao completa nem certificada pela Open Charge Alliance.
@@ -251,7 +252,13 @@ limitações.
 - Start local autonomo sem `ChargingSession` previamente correlacionada e perfis como Smart Charging, Firmware Management e Diagnostics nao fazem parte deste recorte.
 - Respostas OCPP repetidas sao persistidas, mas ainda nao existe politica automatica de retencao para `ocpp_messages`.
 - O simulador mantem estado em memoria e reinicia limpo.
-- Socket.IO usa memoria do processo; escala horizontal exigira adapter Redis ou broker.
+- O transporte realtime de recarga escala entre instancias via Redis Pub/Sub;
+  mensagens transitorias nao possuem replay e a recuperacao usa snapshot HTTP.
 - A tarifa calcula energia, ativacao e tempo total como estacionamento simplificado; regras fiscais ainda nao foram integradas.
 - O provedor financeiro atual e mock; Pix e cartão reais dependem de homologacao e de um novo adaptador `PaymentGateway`.
-- Outbox e persistida, mas a entrega a um broker futuro ainda nao possui worker.
+- Outbox possui worker com lease, retry exponencial, Redis Streams, consumidor
+  idempotente e DLQ. Ainda nao existe broker externo nem failover Redis homologado.
+- A conciliacao financeira usa lock distribuido com heartbeat, fencing e verificacao
+  de ownership. Novos jobs criticos devem adotar a mesma abstracao.
+- Rate limits HTTP e OCPP sao atomicos entre instancias e falham de forma fechada
+  quando Redis esta indisponivel.

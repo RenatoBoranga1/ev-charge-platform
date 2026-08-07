@@ -36,6 +36,7 @@ export interface Environment {
   historyCursorSecret: string;
   historyCursorSecrets: RotatingSecret;
   httpPayloadLimit: string;
+  httpRateLimitPerMinute: number;
   instanceId: string;
   instanceRegistryHeartbeatMs: number;
   instanceRegistryTtlMs: number;
@@ -55,6 +56,7 @@ export interface Environment {
   ocppIdleTimeoutMs: number;
   ocppMaxPayloadBytes: number;
   ocppMessageRateLimit: number;
+  ocppRemoteCommandRateLimit: number;
   ocppPort: number;
   ocppOwnershipHeartbeatMs: number;
   ocppOwnershipLeaseMs: number;
@@ -78,6 +80,7 @@ export interface Environment {
   port: number;
   publicBaseUrl?: string;
   redisUrl: string;
+  rateLimitEnabled: boolean;
   refreshTokenTtlDays: number;
   requireTls: boolean;
   retentionEnabled: boolean;
@@ -378,6 +381,10 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
   if (deployed && (!cookieSecure || !requireTls)) {
     throw new Error('Staging and production require TLS and Secure cookies.');
   }
+  const rateLimitEnabled = booleanValue(source.RATE_LIMIT_ENABLED, true, 'RATE_LIMIT_ENABLED');
+  if (deployed && !rateLimitEnabled) {
+    throw new Error('Distributed rate limiting is required in staging and production.');
+  }
   const trustProxyHops = nonNegativeInteger(source.TRUST_PROXY_HOPS, 0, 'TRUST_PROXY_HOPS');
   if (deployed && !source.TRUST_PROXY_HOPS) {
     throw new Error('TRUST_PROXY_HOPS must be explicitly configured in staging and production.');
@@ -480,6 +487,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     historyCursorSecret: historyCursorSecrets.current.value,
     historyCursorSecrets,
     httpPayloadLimit: payloadLimit(source.HTTP_PAYLOAD_LIMIT),
+    httpRateLimitPerMinute: positiveInteger(
+      source.HTTP_RATE_LIMIT_PER_MINUTE,
+      120,
+      'HTTP_RATE_LIMIT_PER_MINUTE',
+    ),
     instanceId: source.INSTANCE_ID?.trim() || randomUUID(),
     instanceRegistryHeartbeatMs,
     instanceRegistryTtlMs,
@@ -529,6 +541,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       120,
       'OCPP_MESSAGE_RATE_LIMIT',
     ),
+    ocppRemoteCommandRateLimit: positiveInteger(
+      source.OCPP_REMOTE_COMMAND_RATE_LIMIT,
+      60,
+      'OCPP_REMOTE_COMMAND_RATE_LIMIT',
+    ),
     ocppPort: positiveInteger(source.OCPP_PORT, 9000, 'OCPP_PORT'),
     ocppOwnershipHeartbeatMs,
     ocppOwnershipLeaseMs,
@@ -572,6 +589,7 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     port: positiveInteger(source.PORT, 8000, 'PORT'),
     publicBaseUrl,
     redisUrl: requiredUrl(source.REDIS_URL, 'redis://localhost:6379', 'REDIS_URL', deployed),
+    rateLimitEnabled,
     refreshTokenTtlDays: positiveInteger(
       source.REFRESH_TOKEN_TTL_DAYS,
       30,

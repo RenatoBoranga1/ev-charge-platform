@@ -39,7 +39,7 @@ Redelivery do mesmo item reutiliza o resultado terminal. Timeout, rejeicao, owne
 ## Seguranca e operacao
 
 - CORS HTTP usa uma allowlist em `CORS_ORIGINS`; wildcard e rejeitado na configuracao.
-- Frames usam schemas Zod estritos e `ws` limita o payload; conexoes tem rate limit, ping/pong e idle timeout.
+- Frames usam schemas Zod estritos e `ws` limita o payload; conexoes tem rate limit distribuido por charge point, ping/pong e idle timeout. Comandos remotos tambem compartilham um limite atomico entre instancias.
 - Logs incluem evento, identidade, action e correlation ID, mas nunca payload, idTag, senha ou descricao remota potencialmente sensivel.
 - Tokens de autorizacao temporarios sao armazenados como SHA-256 e segredos Basic como Argon2.
 - O Compose local usa `ws://`; producao deve terminar TLS em um proxy/load balancer e adotar os perfis de seguranca adequados.

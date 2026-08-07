@@ -6,6 +6,7 @@ import type {
   ChargePointOwnership,
   ChargePointOwnershipService,
 } from '../src/distributed/charge-point-ownership.service';
+import type { DistributedRateLimiterService } from '../src/distributed/distributed-rate-limiter.service';
 import type { InstanceRegistry } from '../src/distributed/instance-registry.service';
 import { DistributedOcppCommandRouter } from '../src/ocpp/distributed-ocpp-command-router.service';
 import type { Ocpp16CentralSystemService } from '../src/ocpp/ocpp16-central-system.service';
@@ -76,6 +77,7 @@ describe('DistributedOcppCommandRouter', () => {
   const startSession = jest.fn();
   const stopSession = jest.fn();
   const duplicate = jest.fn();
+  const consumeRateLimit = jest.fn().mockResolvedValue({ isBlocked: false });
 
   const prisma = {
     connector: { findUnique: connectorFindUnique },
@@ -91,6 +93,9 @@ describe('DistributedOcppCommandRouter', () => {
     get: instanceGet,
     isRoutable,
   } as unknown as InstanceRegistry;
+  const rateLimiter = {
+    consume: consumeRateLimit,
+  } as unknown as DistributedRateLimiterService;
   const centralSystem = {
     isConnected,
     startSession,
@@ -104,6 +109,7 @@ describe('DistributedOcppCommandRouter', () => {
       ownershipRegistry,
       instances,
       centralSystem,
+      rateLimiter,
     );
   }
 
@@ -160,6 +166,20 @@ describe('DistributedOcppCommandRouter', () => {
     expect(redisCall).not.toHaveBeenCalledWith('XADD', expect.anything());
   });
 
+  it('applies a shared per-charge-point limit before remote command routing', async () => {
+    consumeRateLimit.mockResolvedValueOnce({ isBlocked: true });
+
+    await createRouter()
+      .startSession('connector-1', 'session-1')
+      .catch((error: unknown) => {
+        expect(error).toBeInstanceOf(ServiceUnavailableException);
+        expect((error as ServiceUnavailableException).getResponse()).toEqual({
+          code: 'OCPP_COMMAND_RATE_LIMITED',
+          message: 'OCPP remote command rate limit exceeded.',
+        });
+      });
+    expect(ownershipGet).not.toHaveBeenCalled();
+  });
   it('publishes to the owner stream and only returns its correlated result', async () => {
     ownershipGet.mockResolvedValue(ownership('backend-owner-2'));
     let published: TestCommand | undefined;

@@ -29,6 +29,7 @@ import {
   type ChargePointOwnership,
   ChargePointOwnershipService,
 } from '../distributed/charge-point-ownership.service';
+import { DistributedRateLimiterService } from '../distributed/distributed-rate-limiter.service';
 import { applicationMetrics } from '../observability/metrics/prometheus-metrics.service';
 import { operationTracer } from '../observability/tracing/operation-tracer';
 import {
@@ -59,11 +60,9 @@ interface ConnectionContext {
   chargePointId: string;
   identity: string;
   lastActivityAt: number;
-  messagesInWindow: number;
   ocppEnabled: boolean;
   ownership: ChargePointOwnership;
   processing: Promise<void>;
-  rateWindowStartedAt: number;
 }
 
 interface ActiveConnection {
@@ -141,6 +140,7 @@ export class Ocpp16CentralSystemService
     private readonly prisma: PrismaService,
     private readonly events: ChargerEventRelay,
     private readonly ownership: ChargePointOwnershipService,
+    private readonly rateLimiter: DistributedRateLimiterService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -431,11 +431,9 @@ export class Ocpp16CentralSystemService
       chargePointId: chargePoint.id,
       identity,
       lastActivityAt: now,
-      messagesInWindow: 0,
       ocppEnabled: chargePoint.ocppEnabled,
       ownership: acquired.ownership,
       processing: Promise.resolve(),
-      rateWindowStartedAt: now,
     };
   }
 
@@ -512,7 +510,15 @@ export class Ocpp16CentralSystemService
       socket.close(1003, 'Binary frames are not supported');
       return;
     }
-    if (!this.consumeRateLimit(context)) {
+    let allowed: boolean;
+    try {
+      allowed = await this.consumeRateLimit(context);
+    } catch {
+      this.log('error', 'ocpp.connection.rate_limit_unavailable', context);
+      socket.close(1013, 'Rate limiter unavailable');
+      return;
+    }
+    if (!allowed) {
       this.log('warn', 'ocpp.connection.rate_limited', context);
       socket.close(1008, 'Message rate exceeded');
       return;
@@ -540,14 +546,15 @@ export class Ocpp16CentralSystemService
     await this.processCommandResponse(context, frame);
   }
 
-  private consumeRateLimit(context: ConnectionContext): boolean {
-    const now = Date.now();
-    if (now - context.rateWindowStartedAt >= 60_000) {
-      context.rateWindowStartedAt = now;
-      context.messagesInWindow = 0;
-    }
-    context.messagesInWindow += 1;
-    return context.messagesInWindow <= environment.ocppMessageRateLimit;
+  private async consumeRateLimit(context: ConnectionContext): Promise<boolean> {
+    if (!environment.rateLimitEnabled) return true;
+    const decision = await this.rateLimiter.consume({
+      key: context.identity,
+      limit: environment.ocppMessageRateLimit,
+      scope: 'ocpp_message',
+      ttlMs: 60_000,
+    });
+    return !decision.isBlocked;
   }
 
   private async processIncomingCall(
