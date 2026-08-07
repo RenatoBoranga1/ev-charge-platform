@@ -59,6 +59,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - name: Install pnpm from packageManager
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
@@ -71,6 +73,15 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Check rolling migration compatibility
+        run: |
+          if [[ "$MIGRATION_BASE_REF" =~ ^0+$ ]]; then
+            export MIGRATION_BASE_REF=HEAD^
+          fi
+          pnpm migration:check
+        env:
+          MIGRATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
 
       - name: Apply database migrations
         run: pnpm db:migrate

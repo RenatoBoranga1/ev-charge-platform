@@ -30,7 +30,9 @@
     "db:seed": "pnpm --filter @solis/database seed",
     "postinstall": "pnpm --filter @solis/database prisma:generate",
     "security:audit": "node scripts/security-audit.mjs",
-    "security:licenses": "node scripts/license-policy.mjs"
+    "security:licenses": "node scripts/license-policy.mjs",
+    "migration:check": "node scripts/check-migrations.mjs",
+    "release:manifest": "node scripts/release-manifest.mjs"
   },
   "devDependencies": {
     "prettier": "^3.6.2",
