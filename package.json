@@ -28,7 +28,9 @@
     "db:migrate": "pnpm --filter @solis/database migrate:deploy",
     "db:status": "pnpm --filter @solis/database migrate:status",
     "db:seed": "pnpm --filter @solis/database seed",
-    "postinstall": "pnpm --filter @solis/database prisma:generate"
+    "postinstall": "pnpm --filter @solis/database prisma:generate",
+    "security:audit": "node scripts/security-audit.mjs",
+    "security:licenses": "node scripts/license-policy.mjs"
   },
   "devDependencies": {
     "prettier": "^3.6.2",

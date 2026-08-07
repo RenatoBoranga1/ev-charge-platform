@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "exceptions": [
+    {
+      "advisoryId": "GHSA-qwww-vcr4-c8h2",
+      "package": "react-router",
+      "severity": "high",
+      "allowedPaths": ["apps__admin-web>react-router-dom>react-router"],
+      "owner": "Platform Engineering",
+      "expiresOn": "2026-09-07",
+      "rationale": "The affected flow exists only in unstable React Server Components APIs. The Solis admin portal is a client-rendered Vite SPA and does not enable React Router RSC or server actions.",
+      "compensatingControls": [
+        "The admin application ships static assets and calls authenticated backend APIs.",
+        "CSRF-sensitive state changes remain protected by bearer authentication and backend authorization.",
+        "The exception expires automatically and CI fails if its scope changes."
+      ],
+      "reviewTrigger": "Remove the exception and upgrade when react-router 8.3.0 or a backported fixed 7.x release is available."
+    }
+  ]
+}
