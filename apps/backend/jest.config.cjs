@@ -13,6 +13,7 @@ module.exports = {
   collectCoverageFrom: [
     'src/charging/domain/*.ts',
     'src/charging/charging-realtime.gateway.ts',
+    'src/charging/distributed-charging-realtime.service.ts',
     'src/auth/jwt-auth.guard.ts',
     'src/auth/access-token.ts',
     'src/health/health.service.ts',

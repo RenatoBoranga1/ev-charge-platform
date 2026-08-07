@@ -74,6 +74,8 @@ export const metricDefinitions = {
   redis_errors_total: counter('Redis operation failures.', ['operation']),
   redis_latency_seconds: histogram('Redis operation latency.', ['operation', 'result']),
   redis_operations_total: counter('Redis operations.', ['operation', 'result']),
+  realtime_event_errors_total: counter('Distributed realtime event failures.', ['operation']),
+  realtime_events_total: counter('Distributed realtime event outcomes.', ['event', 'result']),
   refunds_total: counter('Refund attempts.', ['result']),
   wallet_reservation_failures_total: counter('Wallet reservation failures.', ['reason']),
 } as const satisfies Record<string, MetricDefinition>;

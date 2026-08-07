@@ -1,5 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
-import type { OnModuleDestroy } from '@nestjs/common';
+import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -19,6 +19,10 @@ import {
   type ChargingSessionMetrics,
   toChargingSessionMetrics,
 } from './charging-session.presenter';
+import {
+  type ChargingRealtimeAudience,
+  DistributedChargingRealtimeService,
+} from './distributed-charging-realtime.service';
 
 interface ChargingServerToClientEvents {
   'charging:error': (payload: { message: string }) => void;
@@ -34,7 +38,7 @@ interface AuthenticatedSocketData {
   namespace: '/charging',
   transports: ['websocket'],
 })
-export class ChargingRealtimeGateway implements OnModuleDestroy {
+export class ChargingRealtimeGateway implements OnModuleInit, OnModuleDestroy {
   @WebSocketServer()
   private server!: Namespace<
     Record<string, never>,
@@ -42,14 +46,24 @@ export class ChargingRealtimeGateway implements OnModuleDestroy {
     Record<string, never>,
     AuthenticatedSocketData
   >;
+  private unsubscribeDistributed?: () => void;
 
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
     private readonly runtime: RuntimeStateService,
+    private readonly distributed: DistributedChargingRealtimeService,
   ) {}
 
+  onModuleInit(): void {
+    this.unsubscribeDistributed = this.distributed.subscribe((event) => {
+      this.emit(event.metrics, event.audience);
+    });
+  }
+
   onModuleDestroy(): void {
+    this.unsubscribeDistributed?.();
+    this.unsubscribeDistributed = undefined;
     this.server?.disconnectSockets(true);
   }
 
@@ -105,6 +119,7 @@ export class ChargingRealtimeGateway implements OnModuleDestroy {
         deletedAt: null,
         id: payload.sessionId,
         userId: user.sub,
+        station: { tenantId: user.tenantId },
       },
     });
     if (!session) {
@@ -112,13 +127,22 @@ export class ChargingRealtimeGateway implements OnModuleDestroy {
       return;
     }
 
-    await client.join('charging-session:' + session.id);
+    await client.join(this.room(user.tenantId, user.sub, session.id));
     client.emit('charging:metrics', toChargingSessionMetrics(session));
   }
 
-  publish(event: ChargingSessionMetrics): void {
+  publish(event: ChargingSessionMetrics, audience: ChargingRealtimeAudience): void {
+    this.emit(event, audience);
+    void this.distributed.publish(event, audience);
+  }
+
+  private emit(event: ChargingSessionMetrics, audience: ChargingRealtimeAudience): void {
     this.server
-      ?.to('charging-session:' + event.sessionId)
+      ?.to(this.room(audience.tenantId, audience.userId, event.sessionId))
       .emit('charging:metrics', event);
+  }
+
+  private room(tenantId: string, userId: string, sessionId: string): string {
+    return `tenant:${tenantId}:user:${userId}:charging-session:${sessionId}`;
   }
 }
