@@ -41,6 +41,18 @@ Each virtual charge point authenticates through OCPP 1.6J, then sends `BootNotif
 
 ## Evidence policy
 
+### Local evidence — 2026-08-07
+
+Commit `76baace` was exercised on an Intel Core 3 100U (6 cores/8 logical processors), 16.8 GB host RAM, with Docker Desktop limited to 8 CPUs and 8.16 GB. Results:
+
+- API smoke: 192 requests in 5.8 seconds, 0% errors, 100% checks, p95 65.97 ms and 32.85 requests/second;
+- duplicate webhook smoke: concurrent top-up replay resolved to one intent; first webhook processed and duplicate acknowledged; 0% errors and p95 388.14 ms;
+- OCPP smoke: 2 simultaneous identities, 8 frames sent/received, 0 protocol errors and call p95 63.04 ms;
+- OCPP baseline: 10 stable identities for 60.8 seconds, 749 frames sent and 740 received, 0 protocol errors, 100% checks, call p95 80 ms and WebSocket-connect p95 668.2 ms;
+- active OCPP sample: backend 31.96% CPU/121.9 MiB, PostgreSQL 10.67%/102.2 MiB, Redis 1.26%/6.44 MiB.
+
+The baseline proves this exact local run only. It does not establish a production capacity target, distributed-node result or certified OCPP scale.
+
 For any capacity statement record:
 
 - commit SHA and configuration;
