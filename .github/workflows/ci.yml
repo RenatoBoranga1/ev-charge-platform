@@ -46,6 +46,7 @@ jobs:
       DEMO_ADMIN_PASSWORD: solis-admin-demo
       DEMO_USER_PASSWORD: solis-demo
       JWT_ACCESS_SECRET: ci-secret-at-least-32-characters-long
+      METRICS_AUTH_SECRET: ci-metrics-secret-at-least-32-characters
       HISTORY_CURSOR_SECRET: ci-history-cursor-secret-at-least-32-characters
       OCPP_DEMO_PASSWORD: solis-ocpp-demo
       PAYMENT_RECONCILIATION_ENABLED: 'false'
@@ -136,6 +137,8 @@ jobs:
           pnpm e2e:ocpp
           pnpm e2e:payments
           pnpm e2e:admin
+      - name: Run k6 smoke workload
+        run: pnpm load:smoke
 
       - name: Upload coverage
         if: always()
