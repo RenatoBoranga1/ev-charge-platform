@@ -68,6 +68,7 @@ describe('ReportExportService', () => {
   const context = { correlationId: 'correlation-test' };
 
   beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(createdAt);
     jest.resetAllMocks();
     prisma.$transaction.mockImplementation((callback: (client: typeof prisma) => unknown) =>
       Promise.resolve(callback(prisma)),
@@ -76,6 +77,10 @@ describe('ReportExportService', () => {
     storage.append.mockResolvedValue(undefined);
     storage.create.mockResolvedValue(undefined);
     storage.remove.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('queues a tenant-bound job and never exposes its file reference', async () => {
