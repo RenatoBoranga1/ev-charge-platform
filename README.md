@@ -169,13 +169,28 @@ limitações registradas no ADR-011 não forem eliminadas ou formalmente aceitas
     set SEED_DEMO_DATA=true
     pnpm db:seed
 
+Backups locais verificaveis usam formato custom do PostgreSQL e um manifesto com
+checksum, schema e contagens criticas. O teste restaura em um banco isolado, aplica
+migrations e valida o ledger antes de remover o banco temporario:
+
+    pnpm db:backup
+    pnpm db:backup:verify
+    pnpm db:restore:test
+
+Os artefatos ficam em `.local/backups`, fora do Git. Consulte
+`docs/operations/disaster-recovery.md` para RPO/RTO e operacao segura.
+
+A retencao inicia com `RETENTION_DRY_RUN=true`, registra cada execucao no banco e
+nunca seleciona ledger, recibos ou intents financeiros. Politicas e aprovacao para
+exclusao estao em `docs/privacy/data-retention.md`.
+
 A migração habilita PostGIS, mantém latitude/longitude para interoperabilidade e cria uma coluna `geography(Point, 4326)` com índice GiST para busca por proximidade. Consulte `packages/database/README.md` para decisões e limitações geoespaciais.
 
 ## Qualidade
 
     pnpm lint
     pnpm typecheck
-    pnpm test -- -- --coverage
+    pnpm test -- --coverage
     pnpm build
 
 A cobertura mínima inicial é 80% para statements, 70% para branches, 75% para functions e 80% para lines.
@@ -236,22 +251,51 @@ O E2E valida criação concorrente, idempotência, webhook duplicado, crédito
 `docs/architecture/payments-wallet-phase5.md` para invariantes, endpoints e
 limitações.
 
+## Operação e resiliência
+
+A Fase 7 mantém o monólito modular e adiciona perfis validados, rotação de segredos, TLS na borda, probes separados, shutdown gracioso, logs JSON redigidos, métricas Prometheus, tracing OTLP opcional e coordenação horizontal por Redis. PostgreSQL continua sendo a fonte de verdade.
+
+O Outbox worker separado usa lease, backoff, DLQ e consumers idempotentes. Conexões OCPP usam ownership com fencing e comandos roteados à instância proprietária. Jobs críticos usam locks distribuídos. O portal `/admin/operations` mostra versão, instâncias, workers e filas sem expor segredos ou topologia interna.
+
+Relatórios novos são jobs assíncronos em `/v1/admin/operations/report-jobs`: geração CSV por lotes, limite configurável, expiração, cancelamento, auditoria e download reautorizado. O storage local fica em `.local/reports`; produção multi-réplica requer o adaptador futuro de object storage.
+
+Comandos principais de evidência operacional:
+
+    pnpm test:operations
+    pnpm e2e:operations
+    pnpm e2e:resilience
+    pnpm load:smoke
+    pnpm db:backup
+    pnpm db:backup:verify
+    pnpm db:restore:test
+
+A infraestrutura opcional de observabilidade sobe com o profile `observability`. Consulte `docs/operations`, `docs/runbooks` e os ADRs 012–015. Esses controles formam uma base para homologação; não representam certificação, lançamento comercial nem substituem serviços gerenciados de produção.
+
 ## Limitacoes atuais
 
 - O portal administrativo ainda não expõe CRUD visual completo de charge
   points/EVSEs/conectores, restauração de estação, resolução manual de
   conciliação ou ciclo completo de convites.
-- O realtime administrativo usa polling controlado; Socket.IO continua sendo
-  usado apenas no fluxo de recarga existente.
+- O realtime administrativo usa polling controlado. O fluxo de recarga usa
+  Socket.IO com Redis Pub/Sub entre instancias e recupera o snapshot autoritativo
+  no PostgreSQL apos reconexao.
 - Somente Remote Start e Remote Stop são executáveis pelo portal; os demais
   comandos permanecem bloqueados até suporte comprovado no adaptador.
 - O adaptador cobre o recorte minimo solicitado de OCPP 1.6J, nao e uma implementacao completa nem certificada pela Open Charge Alliance.
 - TLS/mTLS deve terminar em proxy ou load balancer na producao; o Compose local expoe WebSocket sem TLS.
-- Conexoes e comandos pendentes OCPP residem em memoria de uma instancia. Escala horizontal exigira ownership distribuido e roteamento de comandos por broker ou Redis.
+- O socket e os waiters de frames OCPP residem na instancia owner; ownership com lease/fencing e comandos remotos sao coordenados por Redis Streams. Troca de owner durante um comando pode produzir timeout seguro e exige retry idempotente.
 - Start local autonomo sem `ChargingSession` previamente correlacionada e perfis como Smart Charging, Firmware Management e Diagnostics nao fazem parte deste recorte.
-- Respostas OCPP repetidas sao persistidas, mas ainda nao existe politica automatica de retencao para `ocpp_messages`.
+- Respostas OCPP repetidas usam cache persistente e entram na politica de retencao`n configuravel, que inicia em dry-run e opera em lotes sob lock distribuido.
 - O simulador mantem estado em memoria e reinicia limpo.
-- Socket.IO usa memoria do processo; escala horizontal exigira adapter Redis ou broker.
+- O transporte realtime de recarga escala entre instancias via Redis Pub/Sub;
+  mensagens transitorias nao possuem replay e a recuperacao usa snapshot HTTP.
 - A tarifa calcula energia, ativacao e tempo total como estacionamento simplificado; regras fiscais ainda nao foram integradas.
 - O provedor financeiro atual e mock; Pix e cartão reais dependem de homologacao e de um novo adaptador `PaymentGateway`.
-- Outbox e persistida, mas a entrega a um broker futuro ainda nao possui worker.
+- Outbox possui worker com lease, retry exponencial, Redis Streams, consumidor
+  idempotente e DLQ. Ainda nao existe broker externo nem failover Redis homologado.
+- A conciliacao financeira usa lock distribuido com heartbeat, fencing e verificacao
+  de ownership. Novos jobs criticos devem adotar a mesma abstracao.
+- Rate limits HTTP e OCPP sao atomicos entre instancias e falham de forma fechada
+  quando Redis esta indisponivel.- O storage de relatórios em filesystem atende desenvolvimento/homologação; produção com múltiplas réplicas exige object storage compartilhado e políticas próprias de criptografia, retenção e disponibilidade.
+- O painel administrativo preserva polling autoritativo de 15 segundos. Eventos administrativos incrementais ainda não são publicados no canal realtime; a ausência de evento nunca substitui a leitura PostgreSQL.
+- Backups e testes de restore são executados por scripts/workflows isolados. O portal só apresenta disponibilidade/metadados e deliberadamente não dispara operações destrutivas.

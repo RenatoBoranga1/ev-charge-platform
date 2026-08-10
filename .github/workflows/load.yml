@@ -1,0 +1,122 @@
+name: Manual load validation
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Workload to execute
+        required: true
+        type: choice
+        options: [api, ocpp]
+        default: api
+      profile:
+        description: Load profile
+        required: true
+        type: choice
+        options: [baseline, load, stress, soak]
+        default: baseline
+
+permissions:
+  contents: read
+
+concurrency:
+  group: load-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: ${{ inputs.suite }} / ${{ inputs.profile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgis/postgis@sha256:f7679289c0a8cd8b39cf2e50d2b2bda798e37fc9f43bc59665141851020d6a8e
+        env:
+          POSTGRES_DB: solis
+          POSTGRES_PASSWORD: solis
+          POSTGRES_USER: solis
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U solis -d solis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      redis:
+        image: redis@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+        ports: [6379:6379]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://solis:solis@localhost:5432/solis?schema=public
+      DEMO_ADMIN_PASSWORD: solis-admin-demo
+      DEMO_USER_PASSWORD: solis-demo
+      HISTORY_CURSOR_SECRET: load-history-cursor-secret-at-least-32-characters
+      JWT_ACCESS_SECRET: load-jwt-secret-at-least-32-characters-long
+      METRICS_AUTH_SECRET: load-metrics-secret-at-least-32-characters
+      OCPP_AUTH_MODE: basic
+      OCPP_DEMO_PASSWORD: solis-ocpp-demo
+      OCPP_ENABLED: 'true'
+      OCPP_LOAD_CHARGE_POINTS: '25'
+      PAYMENT_RECONCILIATION_ENABLED: 'false'
+      PAYMENTS_MODE: mock
+      PAYMENT_WEBHOOK_SECRET: load-payment-webhook-secret-at-least-32-characters
+      REDIS_URL: redis://localhost:6379
+      SEED_DEMO_DATA: 'true'
+      SIMULATOR_SECRET: load-simulator-secret-at-least-32-characters
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Prepare application
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm db:migrate
+          pnpm db:seed
+          pnpm build
+
+      - name: Prepare isolated OCPP identities
+        if: inputs.suite == 'ocpp'
+        run: pnpm load:ocpp:prepare
+
+      - name: Start backend
+        run: |
+          node apps/backend/dist/main.js > backend-load.log 2>&1 &
+          for attempt in $(seq 1 40); do
+            if curl --fail --silent http://localhost:8000/health/ready > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat backend-load.log
+          exit 1
+
+      - name: Run selected k6 profile
+        run: pnpm load:k6 "${{ inputs.suite }}" "${{ inputs.profile }}"
+
+      - name: Remove isolated OCPP identities
+        if: always() && inputs.suite == 'ocpp'
+        run: pnpm load:ocpp:cleanup
+
+      - name: Upload load evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: load-${{ inputs.suite }}-${{ inputs.profile }}-${{ github.sha }}
+          path: |
+            .local/load/results/*.json
+            backend-load.log
+          if-no-files-found: error
+          retention-days: 30

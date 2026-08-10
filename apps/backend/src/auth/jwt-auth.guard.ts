@@ -7,9 +7,10 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Reflector } from '@nestjs/core';
 
-import { environment } from '../config/environment';
+import { updateObservabilityContext } from '../common/observability-context';
 import { PrismaService } from '../database/prisma.service';
-import type { AuthenticatedRequest, AuthUser } from './auth-user';
+import type { AuthenticatedRequest } from './auth-user';
+import { verifyAccessToken } from './access-token';
 import { publicRouteMetadata } from './public.decorator';
 
 @Injectable()
@@ -21,10 +22,10 @@ export class JwtAuthGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const isPublic = this.reflector.getAllAndOverride<boolean>(
-      publicRouteMetadata,
-      [context.getHandler(), context.getClass()],
-    );
+    const isPublic = this.reflector.getAllAndOverride<boolean>(publicRouteMetadata, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
     if (isPublic) return true;
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
@@ -35,9 +36,7 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const user = await this.jwt.verifyAsync<AuthUser>(token, {
-        secret: environment.jwtAccessSecret,
-      });
+      const user = await verifyAccessToken(this.jwt, token);
       const active = await this.prisma.user.findFirst({
         select: { id: true },
         where: {
@@ -51,9 +50,11 @@ export class JwtAuthGuard implements CanActivate {
         throw new UnauthorizedException('Sessão revogada ou usuário bloqueado.');
       }
       request.user = user;
+      updateObservabilityContext({ tenantId: user.tenantId, userId: user.sub });
       return true;
     } catch {
       throw new UnauthorizedException('Token de acesso inválido ou expirado.');
     }
   }
+
 }

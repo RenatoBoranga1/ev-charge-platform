@@ -1,0 +1,63 @@
+{
+  "annotations": { "list": [] },
+  "editable": false,
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [{ "expr": "outbox_events_pending", "refId": "A" }],
+      "title": "Outbox pending",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 7, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "targets": [{ "expr": "outbox_oldest_pending_age_seconds", "refId": "A" }],
+      "title": "Oldest pending age",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 6, "x": 12, "y": 0 },
+      "id": 3,
+      "targets": [{ "expr": "outbox_dlq_events", "refId": "A" }],
+      "title": "Outbox DLQ",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 6, "x": 18, "y": 0 },
+      "id": 4,
+      "targets": [{ "expr": "sum(rate(redis_errors_total[5m]))", "refId": "A" }],
+      "title": "Redis errors",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 7 },
+      "id": 5,
+      "targets": [
+        {
+          "expr": "rate(outbox_events_published_total[5m])",
+          "legendFormat": "published",
+          "refId": "A"
+        },
+        { "expr": "rate(outbox_events_failed_total[5m])", "legendFormat": "failed", "refId": "B" }
+      ],
+      "title": "Outbox throughput",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "15s",
+  "schemaVersion": 41,
+  "tags": ["solis", "outbox", "infrastructure"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timezone": "browser",
+  "title": "Solis Outbox and Infrastructure",
+  "uid": "solis-outbox-infrastructure",
+  "version": 1
+}

@@ -1,10 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import {
-  ConflictException,
-  Injectable,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, type User } from '@solis/database';
 import * as argon2 from 'argon2';
@@ -61,10 +57,7 @@ export class AuthService {
       });
       return this.createSession(user);
     } catch (error) {
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Já existe uma conta com este e-mail.');
       }
       throw error;
@@ -207,7 +200,9 @@ export class AuthService {
         tenantId: user.tenantId,
       },
       {
+        algorithm: 'HS256',
         expiresIn: environment.jwtAccessTtl as never,
+        keyid: environment.jwtAccessSecrets.current.keyId,
         secret: environment.jwtAccessSecret,
       },
     );
@@ -223,9 +218,7 @@ export class AuthService {
     const id = randomUUID();
     const raw = `${id}.${randomBytes(48).toString('base64url')}`;
     return {
-      expiresAt: new Date(
-        Date.now() + environment.refreshTokenTtlDays * 86_400_000,
-      ),
+      expiresAt: new Date(Date.now() + environment.refreshTokenTtlDays * 86_400_000),
       familyId,
       hash: await argon2.hash(raw),
       id,

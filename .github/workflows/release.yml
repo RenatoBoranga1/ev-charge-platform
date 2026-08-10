@@ -1,0 +1,315 @@
+name: Release candidate
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Environment promotion gate to validate
+        type: choice
+        options:
+          - staging
+          - production
+        required: true
+      release_sha:
+        description: Full commit SHA already built from main
+        type: string
+        required: true
+      confirm_production:
+        description: Confirm production change and rollback plans were reviewed
+        type: boolean
+        default: false
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-${{ github.workflow }}-${{ inputs.target || 'candidate' }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY_NAMESPACE: ghcr.io/renatoboranga1
+
+jobs:
+  candidate:
+    name: Build immutable main candidate
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgis/postgis@sha256:f7679289c0a8cd8b39cf2e50d2b2bda798e37fc9f43bc59665141851020d6a8e
+        env:
+          POSTGRES_DB: solis
+          POSTGRES_PASSWORD: solis
+          POSTGRES_USER: solis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U solis -d solis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://solis:solis@localhost:5432/solis?schema=public
+      DEMO_ADMIN_PASSWORD: solis-admin-demo
+      DEMO_USER_PASSWORD: solis-demo
+      SEED_DEMO_DATA: 'true'
+    steps:
+      - name: Checkout main candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check rolling migration compatibility
+        run: pnpm migration:check
+        env:
+          MIGRATION_BASE_REF: HEAD^
+
+      - name: Validate migrations and idempotent seed
+        run: |
+          pnpm db:migrate
+          pnpm db:status
+          pnpm db:seed
+          pnpm db:seed
+
+      - name: Validate operational policies and build
+        run: |
+          pnpm test:operations
+          pnpm build
+
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Build and publish commit-addressed images
+        run: |
+          build_date="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          version="0.1.0-${GITHUB_SHA::12}"
+          backend="$REGISTRY_NAMESPACE/ev-charge-platform-backend:$GITHUB_SHA"
+          outbox="$REGISTRY_NAMESPACE/ev-charge-platform-outbox-worker:$GITHUB_SHA"
+          simulator="$REGISTRY_NAMESPACE/ev-charge-platform-simulator:$GITHUB_SHA"
+          admin="$REGISTRY_NAMESPACE/ev-charge-platform-admin-web:$GITHUB_SHA"
+
+          docker build --target backend \
+            --build-arg BUILD_DATE="$build_date" --build-arg VCS_REF="$GITHUB_SHA" \
+            --build-arg VERSION="$version" --tag "$backend" .
+          docker tag "$backend" "$outbox"
+          docker build --target simulator \
+            --build-arg BUILD_DATE="$build_date" --build-arg VCS_REF="$GITHUB_SHA" \
+            --build-arg VERSION="$version" --tag "$simulator" .
+          docker build --file apps/admin-web/Dockerfile --target runtime \
+            --build-arg BUILD_DATE="$build_date" --build-arg VCS_REF="$GITHUB_SHA" \
+            --build-arg VERSION="$version" --tag "$admin" .
+
+          for image in "$backend" "$outbox" "$simulator" "$admin"; do
+            docker push "$image"
+          done
+
+          digest_ref() {
+            image="$1"
+            repository="${image%:*}"
+            docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+              | grep "^${repository}@sha256:" | head -n 1
+          }
+
+          backend_digest="$(digest_ref "$backend")"
+          outbox_digest="$(digest_ref "$outbox")"
+          simulator_digest="$(digest_ref "$simulator")"
+          admin_digest="$(digest_ref "$admin")"
+          test -n "$backend_digest" && test -n "$outbox_digest" \
+            && test -n "$simulator_digest" && test -n "$admin_digest"
+
+          images_json="$(jq -nc \
+            --arg backend "$backend_digest" --arg outbox "$outbox_digest" \
+            --arg simulator "$simulator_digest" --arg admin "$admin_digest" \
+            '{backend:$backend,"outbox-worker":$outbox,simulator:$simulator,"admin-web":$admin}')"
+          echo "RELEASE_IMAGES_JSON=$images_json" >> "$GITHUB_ENV"
+          echo "BACKEND_IMAGE=$backend" >> "$GITHUB_ENV"
+          echo "OUTBOX_IMAGE=$outbox" >> "$GITHUB_ENV"
+          echo "SIMULATOR_IMAGE=$simulator" >> "$GITHUB_ENV"
+          echo "ADMIN_IMAGE=$admin" >> "$GITHUB_ENV"
+          echo "RELEASE_BUILD_TIMESTAMP=$build_date" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Generate backend SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.BACKEND_IMAGE }}
+          format: cyclonedx-json
+          output-file: release-artifacts/sbom-backend.cyclonedx.json
+          upload-artifact: false
+
+      - name: Generate Outbox worker SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.OUTBOX_IMAGE }}
+          format: cyclonedx-json
+          output-file: release-artifacts/sbom-outbox-worker.cyclonedx.json
+          upload-artifact: false
+
+      - name: Generate simulator SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.SIMULATOR_IMAGE }}
+          format: cyclonedx-json
+          output-file: release-artifacts/sbom-simulator.cyclonedx.json
+          upload-artifact: false
+
+      - name: Generate admin SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.ADMIN_IMAGE }}
+          format: cyclonedx-json
+          output-file: release-artifacts/sbom-admin-web.cyclonedx.json
+          upload-artifact: false
+
+      - name: Write release manifest
+        run: pnpm release:manifest
+        env:
+          RELEASE_ARTIFACT_DIR: release-artifacts
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_ENVIRONMENT: candidate
+
+      - name: Upload candidate evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-candidate-${{ github.sha }}
+          path: release-artifacts/
+          if-no-files-found: error
+          retention-days: 30
+
+  promotion-gate:
+    name: Validate ${{ inputs.target }} promotion
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ inputs.target }}
+    services:
+      postgres:
+        image: postgis/postgis@sha256:f7679289c0a8cd8b39cf2e50d2b2bda798e37fc9f43bc59665141851020d6a8e
+        env:
+          POSTGRES_DB: solis
+          POSTGRES_PASSWORD: solis
+          POSTGRES_USER: solis
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U solis -d solis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://solis:solis@localhost:5432/solis?schema=public
+      DEMO_ADMIN_PASSWORD: solis-admin-demo
+      DEMO_USER_PASSWORD: solis-demo
+      SEED_DEMO_DATA: 'true'
+    steps:
+      - name: Require explicit production confirmation
+        if: inputs.target == 'production' && inputs.confirm_production != true
+        run: |
+          echo 'Production promotion requires the explicit change and rollback confirmation.' >&2
+          exit 1
+
+      - name: Checkout requested candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ inputs.release_sha }}
+          fetch-depth: 0
+
+      - name: Validate candidate identity and main ancestry
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          git fetch origin main
+          git merge-base --is-ancestor "$RELEASE_SHA" origin/main
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Revalidate schema from scratch
+        run: |
+          pnpm migration:check
+          pnpm db:migrate
+          pnpm db:status
+          pnpm db:seed
+          pnpm db:seed
+        env:
+          MIGRATION_BASE_REF: ${{ inputs.release_sha }}^
+
+      - name: Authenticate to GitHub Container Registry
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Pull and verify previously built artifacts
+        env:
+          RELEASE_SHA: ${{ inputs.release_sha }}
+        run: |
+          backend="$REGISTRY_NAMESPACE/ev-charge-platform-backend:$RELEASE_SHA"
+          outbox="$REGISTRY_NAMESPACE/ev-charge-platform-outbox-worker:$RELEASE_SHA"
+          simulator="$REGISTRY_NAMESPACE/ev-charge-platform-simulator:$RELEASE_SHA"
+          admin="$REGISTRY_NAMESPACE/ev-charge-platform-admin-web:$RELEASE_SHA"
+
+          for image in "$backend" "$outbox" "$simulator" "$admin"; do
+            docker pull "$image"
+            test "$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" = "$RELEASE_SHA"
+          done
+
+          digest_ref() {
+            image="$1"
+            repository="${image%:*}"
+            docker image inspect "$image" --format '{{range .RepoDigests}}{{println .}}{{end}}' \
+              | grep "^${repository}@sha256:" | head -n 1
+          }
+
+          images_json="$(jq -nc \
+            --arg backend "$(digest_ref "$backend")" --arg outbox "$(digest_ref "$outbox")" \
+            --arg simulator "$(digest_ref "$simulator")" --arg admin "$(digest_ref "$admin")" \
+            '{backend:$backend,"outbox-worker":$outbox,simulator:$simulator,"admin-web":$admin}')"
+          echo "RELEASE_IMAGES_JSON=$images_json" >> "$GITHUB_ENV"
+          echo "RELEASE_VERSION=0.1.0-${RELEASE_SHA::12}" >> "$GITHUB_ENV"
+
+      - name: Write promotion evidence
+        run: pnpm release:manifest
+        env:
+          RELEASE_ARTIFACT_DIR: promotion-evidence
+          RELEASE_COMMIT: ${{ inputs.release_sha }}
+          RELEASE_ENVIRONMENT: ${{ inputs.target }}
+
+      - name: Upload promotion evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: promotion-${{ inputs.target }}-${{ inputs.release_sha }}
+          path: promotion-evidence/
+          if-no-files-found: error
+          retention-days: 90

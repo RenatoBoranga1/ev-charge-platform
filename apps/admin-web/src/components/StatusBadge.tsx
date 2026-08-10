@@ -1,6 +1,42 @@
-const positive = new Set(['ACTIVE', 'ACCEPTED', 'AVAILABLE', 'CAPTURED', 'COMPLETED', 'CONNECTED', 'MATCHED', 'ONLINE', 'POSTED', 'PUBLISHED', 'SUCCESS']);
-const warning = new Set(['AUTHORIZED', 'CHARGING', 'CREATED', 'INVITED', 'OCCUPIED', 'PARTIAL', 'PENDING', 'QUEUED', 'SENT', 'STARTING', 'STOPPING']);
-const negative = new Set(['ARCHIVED', 'CANCELLED', 'DENIED', 'DISABLED', 'FAILED', 'FAULTED', 'OFFLINE', 'REJECTED', 'TIMED_OUT']);
+const positive = new Set([
+  'ACTIVE',
+  'ACCEPTED',
+  'AVAILABLE',
+  'CAPTURED',
+  'COMPLETED',
+  'CONNECTED',
+  'MATCHED',
+  'ONLINE',
+  'POSTED',
+  'PUBLISHED',
+  'SUCCESS',
+]);
+const warning = new Set([
+  'AUTHORIZED',
+  'CHARGING',
+  'CREATED',
+  'INVITED',
+  'OCCUPIED',
+  'PARTIAL',
+  'PENDING',
+  'PROCESSING',
+  'QUEUED',
+  'SENT',
+  'STARTING',
+  'STOPPING',
+]);
+const negative = new Set([
+  'ARCHIVED',
+  'CANCELLED',
+  'DENIED',
+  'DISABLED',
+  'EXPIRED',
+  'FAILED',
+  'FAULTED',
+  'OFFLINE',
+  'REJECTED',
+  'TIMED_OUT',
+]);
 
 export function StatusBadge({ status }: { status: string }) {
   const normalized = status.toUpperCase();

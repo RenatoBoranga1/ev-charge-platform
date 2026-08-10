@@ -16,6 +16,7 @@ import {
 import type { AuthUser } from '../auth/auth-user';
 import { IdempotencyService } from '../common/idempotency.service';
 import { environment } from '../config/environment';
+import { matchesActiveSecret } from '../config/secrets/secrets-provider';
 import { PrismaService } from '../database/prisma.service';
 import { DomainEventPublisher } from '../outbox/domain-event-publisher';
 import { ChargingPaymentPolicy } from '../payments/charging/charging-payment.policy';
@@ -427,7 +428,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
               },
             );
           });
-          this.realtime.publish(toChargingSessionMetrics(charging));
+          this.publishRealtime(charging);
           return toChargingSessionDto(charging);
         } catch (error) {
           await this.failSession(
@@ -492,7 +493,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
             correlationId,
             stopped.meterStopWh,
           );
-          this.realtime.publish(toChargingSessionMetrics(completed));
+          this.publishRealtime(completed);
           return toChargingSummaryDto(completed);
         } catch (error) {
           await this.failSession(
@@ -526,7 +527,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
 
     if (input.type === 'METER_VALUE') {
       const updated = await this.recordMeterValue(session, input);
-      if (updated) this.realtime.publish(toChargingSessionMetrics(updated));
+      if (updated) this.publishRealtime(updated);
       return;
     }
 
@@ -558,7 +559,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
         correlationId,
         meterStopWh,
       );
-      this.realtime.publish(toChargingSessionMetrics(completed));
+      this.publishRealtime(completed);
       return;
     }
 
@@ -569,7 +570,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
         correlationId,
         input.reason ?? 'Charger disconnected.',
       );
-      this.realtime.publish(toChargingSessionMetrics(recoverable));
+      this.publishRealtime(recoverable);
       return;
     }
 
@@ -586,7 +587,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
   }
 
   assertSimulatorSecret(secret: string | undefined): void {
-    if (secret !== environment.simulatorSecret) {
+    if (!matchesActiveSecret(secret, environment.simulatorSecrets)) {
       throw new ForbiddenException('Invalid simulator secret.');
     }
   }
@@ -892,7 +893,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
       );
     });
     await this.paymentPolicy.cancel(sessionId, user, correlationId);
-    this.realtime.publish(toChargingSessionMetrics(failed));
+    this.publishRealtime(failed);
     return failed;
   }
 
@@ -961,6 +962,13 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
       tx,
     );
     return updated;
+  }
+
+  private publishRealtime(session: ChargingSessionRecord): void {
+    this.realtime.publish(toChargingSessionMetrics(session), {
+      tenantId: session.station.tenantId,
+      userId: session.userId,
+    });
   }
 
   private async loadSession(

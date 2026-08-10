@@ -17,10 +17,10 @@ jobs:
   quality:
     name: Lint, test and build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     services:
       postgres:
-        image: postgis/postgis:16-3.5
+        image: postgis/postgis@sha256:f7679289c0a8cd8b39cf2e50d2b2bda798e37fc9f43bc59665141851020d6a8e
         env:
           POSTGRES_DB: solis
           POSTGRES_PASSWORD: solis
@@ -33,7 +33,7 @@ jobs:
           --health-timeout 5s
           --health-retries 20
       redis:
-        image: redis:7.4.9-alpine3.21
+        image: redis@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
         ports:
           - 6379:6379
         options: >-
@@ -46,25 +46,28 @@ jobs:
       DEMO_ADMIN_PASSWORD: solis-admin-demo
       DEMO_USER_PASSWORD: solis-demo
       JWT_ACCESS_SECRET: ci-secret-at-least-32-characters-long
+      METRICS_AUTH_SECRET: ci-metrics-secret-at-least-32-characters
       HISTORY_CURSOR_SECRET: ci-history-cursor-secret-at-least-32-characters
       OCPP_DEMO_PASSWORD: solis-ocpp-demo
-      PAYMENT_RECONCILIATION_ENABLED: "false"
+      PAYMENT_RECONCILIATION_ENABLED: 'false'
       PAYMENT_WEBHOOK_SECRET: ci-payment-webhook-secret-at-least-32-characters
       PAYMENTS_MODE: mock
       REDIS_URL: redis://localhost:6379
-      RUN_DB_TESTS: "true"
-      SEED_DEMO_DATA: "true"
+      RUN_DB_TESTS: 'true'
+      SEED_DEMO_DATA: 'true'
       SIMULATOR_SECRET: ci-simulator-secret-at-least-32-characters
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
 
       - name: Install pnpm from packageManager
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version-file: .nvmrc
           cache: pnpm
@@ -72,17 +75,34 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Check rolling migration compatibility
+        run: |
+          if [[ "$MIGRATION_BASE_REF" =~ ^0+$ ]]; then
+            export MIGRATION_BASE_REF=HEAD^
+          fi
+          pnpm migration:check
+        env:
+          MIGRATION_BASE_REF: ${{ github.event.pull_request.base.sha || github.event.before }}
+
       - name: Apply database migrations
         run: pnpm db:migrate
 
-      - name: Seed integration fixtures
-        run: pnpm db:seed
+      - name: Verify migration status
+        run: pnpm db:status
+
+      - name: Verify idempotent integration seed
+        run: |
+          pnpm db:seed
+          pnpm db:seed
 
       - name: Lint
         run: pnpm lint
 
       - name: Typecheck
         run: pnpm typecheck
+
+      - name: Test operational policies
+        run: pnpm test:operations
 
       - name: Test with coverage
         run: pnpm test -- --coverage
@@ -103,7 +123,7 @@ jobs:
           node apps/charger-simulator/dist/index.js > charger-simulator.log 2>&1 &
           echo $! > charger-simulator.pid
           for attempt in $(seq 1 40); do
-            if curl --fail --silent http://localhost:8000/health > /dev/null; then
+            if curl --fail --silent http://localhost:8000/health/ready > /dev/null; then
               exit 0
             fi
             sleep 1
@@ -117,13 +137,26 @@ jobs:
           pnpm e2e:ocpp
           pnpm e2e:payments
           pnpm e2e:admin
+          pnpm e2e:operations
+      - name: Run k6 smoke workload
+        run: pnpm load:smoke
+
+      - name: Upload coverage
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: coverage-${{ github.sha }}
+          path: '**/coverage/**'
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload service logs on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: service-logs
+          name: service-logs-${{ github.sha }}
           path: |
             backend.log
             charger-simulator.log
           if-no-files-found: ignore
+          retention-days: 14

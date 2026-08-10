@@ -1,4 +1,5 @@
 import { adminPermissions } from '@solis/admin-contracts';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { Prisma } from '@solis/database';
 
 import { AdminOperationsService } from '../src/admin/admin-operations.service';
@@ -129,6 +130,48 @@ describe('AdminOperationsService remote command idempotency', () => {
     );
     expect(outboxPublish).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'RemoteCommandQueued' }),
+      tx,
+    );
+  });
+  it('persists a routing timeout distinctly from a generic command failure', async () => {
+    const queued = {
+      id: 'command-timeout',
+      requestHash:
+        'f8b3daa0ccb2288732b98b0bd241c82237bac27eff4c2c2bcf985aec56d6be60',
+      status: 'QUEUED',
+    };
+    remoteFindUnique.mockResolvedValue(null);
+    remoteCreate.mockResolvedValue(queued);
+    remoteUpdate
+      .mockResolvedValueOnce({ ...queued, status: 'SENT' })
+      .mockResolvedValueOnce({ ...queued, status: 'TIMED_OUT' });
+    chargingStart.mockRejectedValue(
+      new ServiceUnavailableException({
+        code: 'OCPP_COMMAND_TIMED_OUT',
+        message: 'The OCPP command timed out.',
+      }),
+    );
+
+    await expect(
+      service.createCommand(
+        user,
+        actor,
+        'timeout-key',
+        input,
+        { correlationId: 'correlation-timeout' },
+      ),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+
+    const expectedFailureData: unknown = expect.objectContaining({
+      errorCode: 'OCPP_COMMAND_TIMED_OUT',
+      status: 'TIMED_OUT',
+    });
+    const expectedFailureUpdate: unknown = expect.objectContaining({
+      data: expectedFailureData,
+    });
+    expect(remoteUpdate).toHaveBeenLastCalledWith(expectedFailureUpdate);
+    expect(outboxPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: 'RemoteCommandTimedOut' }),
       tx,
     );
   });

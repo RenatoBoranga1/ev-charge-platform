@@ -3,17 +3,19 @@ import {
   PaymentIntentStatus,
   PaymentReconciliationStatus,
 } from '@solis/database';
-import { randomUUID } from 'node:crypto';
 
 import { PrismaService } from '../../database/prisma.service';
-import { RedisService } from '../../redis/redis.service';
+import {
+  type DistributedLockLease,
+  DistributedLockService,
+} from '../../distributed/distributed-lock.service';
 import { PaymentGateway } from '../gateway/payment.gateway';
 
 @Injectable()
 export class PaymentReconciliationService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
+    private readonly locks: DistributedLockService,
     private readonly gateway: PaymentGateway,
   ) {}
 
@@ -25,59 +27,56 @@ export class PaymentReconciliationService {
     const lockKey = tenantId
       ? 'payments:reconciliation:' + tenantId
       : 'payments:reconciliation:global';
-    const lockValue = randomUUID();
-    const acquired = await this.redis.client.set(
+    const result = await this.locks.runExclusive(
       lockKey,
-      lockValue,
-      'PX',
-      5 * 60_000,
-      'NX',
-    );
-    if (acquired !== 'OK') {
-      return { locked: true, mismatches: 0, processed: 0 };
-    }
-    try {
-      const intents = await this.prisma.paymentIntent.findMany({
-        orderBy: { updatedAt: 'asc' },
-        take: 500,
-        where: {
-          deletedAt: null,
-          provider: this.gateway.provider,
-          ...(tenantId ? { tenantId } : {}),
-          status: {
-            in: [
-              PaymentIntentStatus.PENDING,
-              PaymentIntentStatus.PROCESSING,
-              PaymentIntentStatus.AUTHORIZED,
-              PaymentIntentStatus.REQUIRES_REVIEW,
-            ],
+      async (lease) => {
+        const intents = await this.prisma.paymentIntent.findMany({
+          orderBy: { updatedAt: 'asc' },
+          take: 500,
+          where: {
+            deletedAt: null,
+            provider: this.gateway.provider,
+            ...(tenantId ? { tenantId } : {}),
+            status: {
+              in: [
+                PaymentIntentStatus.PENDING,
+                PaymentIntentStatus.PROCESSING,
+                PaymentIntentStatus.AUTHORIZED,
+                PaymentIntentStatus.REQUIRES_REVIEW,
+              ],
+            },
           },
-        },
-      });
-      let mismatches = 0;
-      for (const intent of intents) {
-        const status = await this.reconcile(intent);
-        if (status !== PaymentReconciliationStatus.MATCHED) mismatches += 1;
-      }
-      return { locked: false, mismatches, processed: intents.length };
-    } finally {
-      await this.redis.client.eval(
-        "if redis.call('get',KEYS[1]) == ARGV[1] then return redis.call('del',KEYS[1]) else return 0 end",
-        1,
-        lockKey,
-        lockValue,
-      );
-    }
+        });
+        let mismatches = 0;
+        for (const intent of intents) {
+          await lease.assertOwned();
+          const status = await this.reconcile(intent, lease);
+          if (status !== PaymentReconciliationStatus.MATCHED) mismatches += 1;
+        }
+        return { locked: false, mismatches, processed: intents.length };
+      },
+      {
+        heartbeatMs: 60_000,
+        metricName: 'payment_reconciliation',
+        ttlMs: 5 * 60_000,
+      },
+    );
+    return result.acquired
+      ? result.value
+      : { locked: true, mismatches: 0, processed: 0 };
   }
 
-  private async reconcile(intent: {
-    amountMinor: bigint;
-    currency: string;
-    id: string;
-    providerReference: string | null;
-    status: PaymentIntentStatus;
-    tenantId: string;
-  }): Promise<PaymentReconciliationStatus> {
+  private async reconcile(
+    intent: {
+      amountMinor: bigint;
+      currency: string;
+      id: string;
+      providerReference: string | null;
+      status: PaymentIntentStatus;
+      tenantId: string;
+    },
+    lease: DistributedLockLease,
+  ): Promise<PaymentReconciliationStatus> {
     let status: PaymentReconciliationStatus;
     let providerAmountMinor: bigint | null = null;
     let providerStatus: string | null = null;
@@ -106,6 +105,7 @@ export class PaymentReconciliationService {
         status = PaymentReconciliationStatus.MISSING_AT_PROVIDER;
       }
     }
+    await lease.assertOwned();
     await this.prisma.paymentReconciliation.create({
       data: {
         details:

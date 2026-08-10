@@ -6,7 +6,13 @@ const session = {
   membership: {
     id: 'membership-1',
     name: 'Operador Solis',
-    permissions: ['stations.read'],
+    permissions: [
+      'stations.read',
+      'operations.read',
+      'operations.backup.read',
+      'reports.read',
+      'reports.export',
+    ],
     roles: ['VIEWER'],
     tenantId: 'tenant-1',
     tenantName: 'Solis Plataformas',
@@ -50,6 +56,73 @@ async function mockAdminApi(page: Page): Promise<void> {
       status: 200,
     });
   });
+  await page.route('**/health/live', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({ service: 'solis-backend', status: 'ok', uptimeSeconds: 60 }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
+  await page.route('**/health/ready', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({ checks: {}, service: 'solis-backend', status: 'ok' }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
+  await page.route('**/v1/admin/operations', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        generatedAt: '2026-08-07T12:00:00.000Z',
+        runtime: { inFlight: 0, phase: 'ready' },
+        summary: { outboxDlq: 0, outboxPending: 1, reportFailed: 0, reportQueued: 0 },
+        version: { application: '0.1.0', buildCommit: 'abc123', buildTime: 'now' },
+      }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
+  await page.route('**/v1/admin/operations/instances', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({
+        data: [
+          {
+            draining: false,
+            instanceId: 'backend-1',
+            lastHeartbeatAt: '2026-08-07T12:00:00.000Z',
+            service: 'solis-backend',
+            startedAt: '2026-08-07T11:00:00.000Z',
+            status: 'READY',
+            version: '0.1.0',
+          },
+        ],
+        generatedAt: '2026-08-07T12:00:00.000Z',
+      }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
+  await page.route('**/v1/admin/operations/workers', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({ data: [], queues: { outboxPending: 1, reportProcessing: 0 } }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
+  await page.route('**/v1/admin/operations/backups', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({ available: false, data: [], message: 'Backups não habilitados.' }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
+  await page.route('**/v1/admin/operations/restore-tests', async (route) => {
+    await route.fulfill({
+      body: JSON.stringify({ available: false, data: [], message: 'Restore isolado.' }),
+      contentType: 'application/json',
+      status: 200,
+    });
+  });
 }
 
 async function login(page: Page): Promise<void> {
@@ -65,14 +138,10 @@ test.beforeEach(async ({ page }) => {
   await mockAdminApi(page);
 });
 
-test('authenticates, renders the operational dashboard and logs out', async ({
-  page,
-}) => {
+test('authenticates, renders the operational dashboard and logs out', async ({ page }) => {
   await login(page);
 
-  await expect(
-    page.getByRole('heading', { name: 'Visão geral operacional' }),
-  ).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Visão geral operacional' })).toBeVisible();
   await expect(page.getByText('3', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Solis Plataformas')).toBeVisible();
 
@@ -87,9 +156,7 @@ test('authenticates, renders the operational dashboard and logs out', async ({
   await expect(page).toHaveURL(/\/login$/);
 });
 
-test('hides unauthorized actions and denies a protected direct route', async ({
-  page,
-}) => {
+test('hides unauthorized actions and denies a protected direct route', async ({ page }) => {
   await login(page);
 
   await expect(page.getByRole('link', { name: 'Pagamentos' })).toHaveCount(0);
@@ -101,7 +168,15 @@ test('hides unauthorized actions and denies a protected direct route', async ({
     },
   ]);
   await page.goto('/admin/stations/new');
-  await expect(
-    page.getByRole('alert').getByText('Acesso não autorizado'),
-  ).toBeVisible();
+  await expect(page.getByRole('alert').getByText('Acesso não autorizado')).toBeVisible();
+});
+
+test('opens the production operations view with safe runtime data', async ({ page }) => {
+  await login(page);
+  await page.getByRole('link', { exact: true, name: 'Operações' }).click();
+  await expect(page).toHaveURL(/\/admin\/operations$/);
+  await expect(page.getByRole('heading', { name: 'Operações da plataforma' })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Instâncias ativas da plataforma' })).toBeVisible();
+  await expect(page.getByText('solis-backend')).toBeVisible();
+  await expect(page.getByText(/password|secret|token/i)).toHaveCount(0);
 });

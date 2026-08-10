@@ -6,18 +6,29 @@ import { PaymentsModule } from '../payments/payments.module';
 import { AdminPermissionGuard } from './access/admin-permission.guard';
 import { AdminAuthController } from './access/admin-auth.controller';
 import { AdminAuthService } from './access/admin-auth.service';
+import { AdminOutboxController } from './admin-outbox.controller';
+import { AdminOutboxService } from './admin-outbox.service';
+import { AdminRuntimeOperationsController } from './admin-runtime-operations.controller';
+import { AdminRuntimeOperationsService } from './admin-runtime-operations.service';
 import { AdminOperationsController } from './admin-operations.controller';
 import { AdminOperationsService } from './admin-operations.service';
 import { AdminAuditService } from './audit/admin-audit.service';
 
 @Module({
-  controllers: [AdminAuthController, AdminOperationsController],
+  controllers: [
+    AdminAuthController,
+    AdminOperationsController,
+    AdminOutboxController,
+    AdminRuntimeOperationsController,
+  ],
   imports: [AuthModule, ChargingModule, OutboxModule, PaymentsModule],
   providers: [
     AdminAuditService,
     AdminAuthService,
     AdminOperationsService,
+    AdminOutboxService,
     AdminPermissionGuard,
+    AdminRuntimeOperationsService,
   ],
 })
 export class AdminModule {}

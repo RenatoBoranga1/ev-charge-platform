@@ -1,4 +1,5 @@
 import { JwtService } from '@nestjs/jwt';
+import type { OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import {
   ConnectedSocket,
   MessageBody,
@@ -9,13 +10,19 @@ import {
 import type { Namespace, Socket } from 'socket.io';
 
 import type { AuthUser } from '../auth/auth-user';
+import { verifyAccessToken } from '../auth/access-token';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import { RuntimeStateService } from '../runtime/runtime-state.service';
 import {
   chargingSessionInclude,
   type ChargingSessionMetrics,
   toChargingSessionMetrics,
 } from './charging-session.presenter';
+import {
+  type ChargingRealtimeAudience,
+  DistributedChargingRealtimeService,
+} from './distributed-charging-realtime.service';
 
 interface ChargingServerToClientEvents {
   'charging:error': (payload: { message: string }) => void;
@@ -27,11 +34,11 @@ interface AuthenticatedSocketData {
 }
 
 @WebSocketGateway({
-  cors: { origin: '*' },
+  cors: { credentials: true, origin: environment.corsOrigins },
   namespace: '/charging',
   transports: ['websocket'],
 })
-export class ChargingRealtimeGateway {
+export class ChargingRealtimeGateway implements OnModuleInit, OnModuleDestroy {
   @WebSocketServer()
   private server!: Namespace<
     Record<string, never>,
@@ -39,11 +46,26 @@ export class ChargingRealtimeGateway {
     Record<string, never>,
     AuthenticatedSocketData
   >;
+  private unsubscribeDistributed?: () => void;
 
   constructor(
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
+    private readonly runtime: RuntimeStateService,
+    private readonly distributed: DistributedChargingRealtimeService,
   ) {}
+
+  onModuleInit(): void {
+    this.unsubscribeDistributed = this.distributed.subscribe((event) => {
+      this.emit(event.metrics, event.audience);
+    });
+  }
+
+  onModuleDestroy(): void {
+    this.unsubscribeDistributed?.();
+    this.unsubscribeDistributed = undefined;
+    this.server?.disconnectSockets(true);
+  }
 
   async handleConnection(
     client: Socket<
@@ -53,6 +75,11 @@ export class ChargingRealtimeGateway {
       AuthenticatedSocketData
     >,
   ): Promise<void> {
+    if (this.runtime.snapshot().phase === 'draining') {
+      client.disconnect(true);
+      return;
+    }
+
     const token =
       typeof client.handshake.auth.token === 'string'
         ? client.handshake.auth.token
@@ -63,9 +90,7 @@ export class ChargingRealtimeGateway {
     }
 
     try {
-      client.data.user = await this.jwt.verifyAsync<AuthUser>(token, {
-        secret: environment.jwtAccessSecret,
-      });
+      client.data.user = await verifyAccessToken(this.jwt, token);
     } catch {
       client.disconnect(true);
     }
@@ -94,6 +119,7 @@ export class ChargingRealtimeGateway {
         deletedAt: null,
         id: payload.sessionId,
         userId: user.sub,
+        station: { tenantId: user.tenantId },
       },
     });
     if (!session) {
@@ -101,13 +127,22 @@ export class ChargingRealtimeGateway {
       return;
     }
 
-    await client.join('charging-session:' + session.id);
+    await client.join(this.room(user.tenantId, user.sub, session.id));
     client.emit('charging:metrics', toChargingSessionMetrics(session));
   }
 
-  publish(event: ChargingSessionMetrics): void {
+  publish(event: ChargingSessionMetrics, audience: ChargingRealtimeAudience): void {
+    this.emit(event, audience);
+    void this.distributed.publish(event, audience);
+  }
+
+  private emit(event: ChargingSessionMetrics, audience: ChargingRealtimeAudience): void {
     this.server
-      ?.to('charging-session:' + event.sessionId)
+      ?.to(this.room(audience.tenantId, audience.userId, event.sessionId))
       .emit('charging:metrics', event);
+  }
+
+  private room(tenantId: string, userId: string, sessionId: string): string {
+    return `tenant:${tenantId}:user:${userId}:charging-session:${sessionId}`;
   }
 }

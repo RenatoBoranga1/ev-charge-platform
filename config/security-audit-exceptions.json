@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "exceptions": [
+    {
+      "advisoryId": "GHSA-qwww-vcr4-c8h2",
+      "package": "react-router",
+      "severity": "high",
+      "allowedPaths": ["apps__admin-web>react-router-dom>react-router"],
+      "owner": "Platform Engineering",
+      "expiresOn": "2026-09-07",
+      "rationale": "The affected flow exists only in unstable React Server Components APIs. The Solis admin portal is a client-rendered Vite SPA and does not enable React Router RSC or server actions.",
+      "compensatingControls": [
+        "The admin application ships static assets and calls authenticated backend APIs.",
+        "CSRF-sensitive state changes remain protected by bearer authentication and backend authorization.",
+        "The exception expires automatically and CI fails if its scope changes."
+      ],
+      "reviewTrigger": "Remove the exception and upgrade when react-router 8.3.0 or a backported fixed 7.x release is available."
+    },
+    {
+      "advisoryId": "GHSA-w3rx-r6r6-pgpr",
+      "package": "image-size",
+      "severity": "high",
+      "allowedPaths": ["apps__mobile-driver>expo>@expo/metro>metro>image-size"],
+      "owner": "Mobile Platform Engineering",
+      "expiresOn": "2026-09-07",
+      "rationale": "The affected ICNS parser is reachable only from the Expo/Metro build toolchain over repository-controlled assets. It is not included in the backend or admin runtime and Solis does not accept user-supplied build assets.",
+      "compensatingControls": [
+        "Mobile assets enter the protected repository through reviewed pull requests.",
+        "CI builds untrusted changes in isolated ephemeral runners with bounded execution time.",
+        "The mobile artifact does not expose the Node.js image-size parser at runtime."
+      ],
+      "reviewTrigger": "Remove the exception when Metro stops depending on image-size or a fixed image-size release is available."
+    },
+    {
+      "advisoryId": "GHSA-5p2g-fcmc-qvqq",
+      "package": "image-size",
+      "severity": "high",
+      "allowedPaths": ["apps__mobile-driver>expo>@expo/metro>metro>image-size"],
+      "owner": "Mobile Platform Engineering",
+      "expiresOn": "2026-09-07",
+      "rationale": "The affected JXL and HEIF parsers are reachable only from the Expo/Metro build toolchain over repository-controlled assets. They are not included in the backend or admin runtime and Solis does not accept user-supplied build assets.",
+      "compensatingControls": [
+        "Mobile assets enter the protected repository through reviewed pull requests.",
+        "CI builds untrusted changes in isolated ephemeral runners with bounded execution time.",
+        "The mobile artifact does not expose the Node.js image-size parser at runtime."
+      ],
+      "reviewTrigger": "Remove the exception when Metro stops depending on image-size or a fixed image-size release is available."
+    }
+  ]
+}

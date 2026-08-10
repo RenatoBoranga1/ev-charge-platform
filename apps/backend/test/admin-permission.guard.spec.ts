@@ -83,6 +83,23 @@ describe('AdminPermissionGuard', () => {
     });
   });
 
+  it('grants Outbox operations only to an operations-capable role', async () => {
+    getAllAndOverride.mockReturnValue(['operations.outbox.discard']);
+    findFirst.mockResolvedValue({
+      id: 'membership-1',
+      roleAssignments: [{ role: 'OPERATIONS_MANAGER' }],
+    });
+
+    await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
+    expect(request.admin?.permissions).toEqual(
+      expect.arrayContaining([
+        'operations.outbox.read',
+        'operations.outbox.retry',
+        'operations.outbox.discard',
+      ]),
+    );
+  });
+
   it('denies a missing or inactive membership', async () => {
     getAllAndOverride.mockReturnValue([]);
     findFirst.mockResolvedValue(null);

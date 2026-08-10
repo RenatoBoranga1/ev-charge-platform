@@ -44,6 +44,12 @@ export const adminPermissions = [
   'users.assign_roles',
   'users.disable',
   'audit.read',
+  'operations.read',
+  'operations.retry',
+  'operations.backup.read',
+  'operations.outbox.read',
+  'operations.outbox.retry',
+  'operations.outbox.discard',
 ] as const;
 
 export type AdminPermission = (typeof adminPermissions)[number];

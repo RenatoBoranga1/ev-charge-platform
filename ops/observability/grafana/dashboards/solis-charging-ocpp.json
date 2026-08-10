@@ -1,0 +1,69 @@
+{
+  "annotations": { "list": [] },
+  "editable": false,
+  "panels": [
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 6, "x": 0, "y": 0 },
+      "id": 1,
+      "targets": [{ "expr": "charging_sessions_active", "refId": "A" }],
+      "title": "Active charging sessions",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 7, "w": 6, "x": 6, "y": 0 },
+      "id": 2,
+      "targets": [{ "expr": "ocpp_connected_charge_points", "refId": "A" }],
+      "title": "Connected charge points",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "id": 3,
+      "targets": [
+        {
+          "expr": "sum by (action) (rate(ocpp_command_failures_total[5m]))",
+          "legendFormat": "{{action}}",
+          "refId": "A"
+        }
+      ],
+      "title": "OCPP command failures",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
+      "id": 4,
+      "targets": [
+        {
+          "expr": "rate(charging_sessions_started_total[5m])",
+          "legendFormat": "started",
+          "refId": "A"
+        },
+        {
+          "expr": "rate(charging_sessions_completed_total[5m])",
+          "legendFormat": "completed",
+          "refId": "B"
+        },
+        {
+          "expr": "rate(ocpp_disconnections_total[5m])",
+          "legendFormat": "OCPP disconnects",
+          "refId": "C"
+        }
+      ],
+      "title": "Charging and connection flow",
+      "type": "timeseries"
+    }
+  ],
+  "refresh": "15s",
+  "schemaVersion": 41,
+  "tags": ["solis", "charging", "ocpp"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "timezone": "browser",
+  "title": "Solis Charging and OCPP",
+  "uid": "solis-charging-ocpp",
+  "version": 1
+}

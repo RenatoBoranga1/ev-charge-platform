@@ -1,0 +1,179 @@
+name: Security supply chain
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret history scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout complete history
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Scan committed history for secrets
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  dependencies:
+    name: Dependencies and licenses
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Enforce dependency vulnerability policy
+        run: pnpm security:audit
+        env:
+          SECURITY_REPORT_DIR: security-reports
+
+      - name: Enforce production license policy
+        run: pnpm security:licenses
+        env:
+          SECURITY_REPORT_DIR: security-reports
+
+      - name: Upload dependency reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dependency-security-${{ github.sha }}
+          path: security-reports/
+          if-no-files-found: error
+          retention-days: 30
+
+  images:
+    name: Image and SBOM (${{ matrix.artifact }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact: backend
+            dockerfile: Dockerfile
+            target: backend
+          - artifact: outbox-worker
+            dockerfile: Dockerfile
+            target: backend
+          - artifact: simulator
+            dockerfile: Dockerfile
+            target: simulator
+          - artifact: admin-web
+            dockerfile: apps/admin-web/Dockerfile
+            target: runtime
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Build immutable image candidate
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          IMAGE_TAG: solis-${{ matrix.artifact }}:${{ github.sha }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          build_date="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          docker build \
+            --file "$DOCKERFILE" \
+            --target "$TARGET" \
+            --build-arg BUILD_DATE="$build_date" \
+            --build-arg VCS_REF="$GITHUB_SHA" \
+            --build-arg VERSION="0.1.0-${GITHUB_SHA::12}" \
+            --tag "$IMAGE_TAG" \
+            .
+          docker image inspect "$IMAGE_TAG" --format '{{json .}}' \
+            > "${ARTIFACT}-image-metadata.json"
+
+      - name: Generate CycloneDX image SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: solis-${{ matrix.artifact }}:${{ github.sha }}
+          format: cyclonedx-json
+          artifact-name: sbom-${{ matrix.artifact }}-${{ github.sha }}.cyclonedx.json
+          output-file: sbom-${{ matrix.artifact }}.cyclonedx.json
+          upload-artifact: true
+          upload-artifact-retention: 30
+
+      - name: Scan fixable high and critical image vulnerabilities
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
+        with:
+          image-ref: solis-${{ matrix.artifact }}:${{ github.sha }}
+          format: json
+          output: trivy-${{ matrix.artifact }}.json
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          timeout: 10m0s
+
+      - name: Upload image scan and metadata
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image-security-${{ matrix.artifact }}-${{ github.sha }}
+          path: |
+            ${{ matrix.artifact }}-image-metadata.json
+            trivy-${{ matrix.artifact }}.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  mobile-sbom:
+    name: Mobile bundle SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Install pnpm from packageManager
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Android JavaScript bundle
+        run: |
+          pnpm --filter @solis/design-tokens build
+          pnpm --filter @solis/mobile-driver build
+
+      - name: Generate CycloneDX mobile bundle SBOM
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          path: apps/mobile-driver/dist
+          format: cyclonedx-json
+          artifact-name: sbom-mobile-bundle-${{ github.sha }}.cyclonedx.json
+          output-file: sbom-mobile-bundle.cyclonedx.json
+          upload-artifact: true
+          upload-artifact-retention: 30

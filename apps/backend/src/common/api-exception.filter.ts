@@ -4,11 +4,11 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 import type { CorrelatedRequest } from './correlation-id.middleware';
+import { SafeLogger } from './safe-logger';
 
 interface HttpErrorResponse {
   code?: string;
@@ -17,7 +17,7 @@ interface HttpErrorResponse {
 
 @Catch()
 export class ApiExceptionFilter implements ExceptionFilter {
-  private readonly logger = new Logger(ApiExceptionFilter.name);
+  private readonly logger = new SafeLogger(ApiExceptionFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const context = host.switchToHttp();
@@ -39,7 +39,12 @@ export class ApiExceptionFilter implements ExceptionFilter {
         : (body.message ?? 'A requisição não pôde ser processada.');
 
     if (status >= 500) {
-      this.logger.error('Unhandled request error', exception);
+      this.logger.event('error', 'http.request.unhandled', {
+        error: exception,
+        method: request.method,
+        path: request.path,
+        statusCode: status,
+      });
     }
 
     response.status(status).json({

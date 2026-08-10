@@ -4,7 +4,6 @@ import type { AddressInfo } from 'node:net';
 
 import {
   Injectable,
-  Logger,
   type OnModuleDestroy,
   type OnModuleInit,
   ServiceUnavailableException,
@@ -23,8 +22,16 @@ import { ZodError } from 'zod';
 import WebSocket, { WebSocketServer, type RawData } from 'ws';
 
 import { ChargerEventRelay } from '../charging/gateway/charger-event-relay';
+import { SafeLogger } from '../common/safe-logger';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import {
+  type ChargePointOwnership,
+  ChargePointOwnershipService,
+} from '../distributed/charge-point-ownership.service';
+import { DistributedRateLimiterService } from '../distributed/distributed-rate-limiter.service';
+import { applicationMetrics } from '../observability/metrics/prometheus-metrics.service';
+import { operationTracer } from '../observability/tracing/operation-tracer';
 import {
   callError,
   callResult,
@@ -53,14 +60,15 @@ interface ConnectionContext {
   chargePointId: string;
   identity: string;
   lastActivityAt: number;
-  messagesInWindow: number;
   ocppEnabled: boolean;
+  ownership: ChargePointOwnership;
   processing: Promise<void>;
-  rateWindowStartedAt: number;
 }
 
 interface ActiveConnection {
   context: ConnectionContext;
+  ownershipRenewing: boolean;
+  ownershipTimer?: NodeJS.Timeout;
   socket: WebSocket;
 }
 
@@ -118,7 +126,7 @@ function safeNumber(value: string): number {
 export class Ocpp16CentralSystemService
   implements OnModuleInit, OnModuleDestroy
 {
-  private readonly logger = new Logger(Ocpp16CentralSystemService.name);
+  private readonly logger = new SafeLogger(Ocpp16CentralSystemService.name);
   private readonly connections = new Map<string, ActiveConnection>();
   private readonly verifiedRequests = new WeakMap<IncomingMessage, ConnectionContext>();
   private readonly pendingCommands = new Map<string, PendingCommand>();
@@ -131,6 +139,8 @@ export class Ocpp16CentralSystemService
   constructor(
     private readonly prisma: PrismaService,
     private readonly events: ChargerEventRelay,
+    private readonly ownership: ChargePointOwnershipService,
+    private readonly rateLimiter: DistributedRateLimiterService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -186,15 +196,24 @@ export class Ocpp16CentralSystemService
     );
     this.idleTimer.unref();
     const address = server.address() as AddressInfo;
-    this.log('log', 'ocpp.server.listening', undefined, { port: address.port });
+    this.log('info', 'ocpp.server.listening', undefined, { port: address.port });
     return address.port;
   }
 
   async close(): Promise<void> {
     if (this.idleTimer) clearInterval(this.idleTimer);
     this.idleTimer = undefined;
-    for (const connection of this.connections.values()) {
-      connection.socket.close(1001, 'Server shutting down');
+    const activeConnections = [...this.connections.values()];
+    for (const connection of activeConnections) {
+      try {
+        await this.handleDisconnect(connection.context, connection.socket);
+      } catch (error) {
+        this.log('error', 'ocpp.connection.shutdown_persist_failed', connection.context, {
+          errorName: error instanceof Error ? error.name : 'UnknownError',
+        });
+      } finally {
+        connection.socket.close(1001, 'Server shutting down');
+      }
     }
     this.connections.clear();
     for (const pending of this.pendingCommands.values()) {
@@ -202,6 +221,17 @@ export class Ocpp16CentralSystemService
       pending.reject(new Error('OCPP server shutting down.'));
     }
     this.pendingCommands.clear();
+    for (const pending of this.pendingStarts.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('OCPP server shutting down.'));
+    }
+    this.pendingStarts.clear();
+    for (const pending of this.pendingStops.values()) {
+      clearTimeout(pending.timer);
+      pending.reject(new Error('OCPP server shutting down.'));
+    }
+    this.pendingStops.clear();
+    this.inboundCalls.clear();
     if (!this.server) return;
     const server = this.server;
     this.server = undefined;
@@ -323,6 +353,18 @@ export class Ocpp16CentralSystemService
     }
   }
 
+  operationalSnapshot(): {
+    connectedChargePoints: number;
+    listening: boolean;
+    pendingCommands: number;
+  } {
+    return {
+      connectedChargePoints: this.connections.size,
+      listening: this.server !== undefined,
+      pendingCommands: this.pendingCommands.size,
+    };
+  }
+
   isConnected(identity: string): boolean {
     return this.connections.get(identity)?.socket.readyState === WebSocket.OPEN;
   }
@@ -354,9 +396,6 @@ export class Ocpp16CentralSystemService
       where: { deletedAt: null, ocppIdentity: identity, protocol: ChargerProtocol.OCPP16 },
     });
     if (!chargePoint) throw new UpgradeRejection(404, 'Unknown charge point.');
-    if (environment.ocppDuplicateConnectionPolicy === 'reject' && this.isConnected(identity)) {
-      throw new UpgradeRejection(409, 'Charge point is already connected.');
-    }
     if (environment.ocppAuthMode === 'basic') {
       await this.verifyBasicAuthentication(
         request.headers.authorization,
@@ -365,16 +404,36 @@ export class Ocpp16CentralSystemService
       );
     }
 
+    let acquired;
+    try {
+      acquired = await this.ownership.acquire(
+        {
+          chargePointId: chargePoint.id,
+          chargePointIdentity: identity,
+          connectionId: randomUUID(),
+        },
+        environment.ocppDuplicateConnectionPolicy,
+      );
+    } catch (error) {
+      this.log('error', 'ocpp.ownership.acquire_failed', undefined, {
+        chargePointId: chargePoint.id,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      throw new UpgradeRejection(503, 'Connection ownership is unavailable.');
+    }
+    if (acquired.outcome === 'REJECTED') {
+      throw new UpgradeRejection(409, 'Charge point is already connected.');
+    }
+
     const now = Date.now();
     return {
       alive: true,
       chargePointId: chargePoint.id,
       identity,
       lastActivityAt: now,
-      messagesInWindow: 0,
       ocppEnabled: chargePoint.ocppEnabled,
+      ownership: acquired.ownership,
       processing: Promise.resolve(),
-      rateWindowStartedAt: now,
     };
   }
 
@@ -409,7 +468,10 @@ export class Ocpp16CentralSystemService
     }
 
     const existing = this.connections.get(context.identity);
-    this.connections.set(context.identity, { context, socket });
+    if (existing?.ownershipTimer) clearInterval(existing.ownershipTimer);
+    const active: ActiveConnection = { context, ownershipRenewing: false, socket };
+    this.connections.set(context.identity, active);
+    this.startOwnershipHeartbeat(active);
     if (existing && existing.socket !== socket) {
       existing.socket.close(4001, 'Replaced by a newer connection');
     }
@@ -434,15 +496,8 @@ export class Ocpp16CentralSystemService
       this.log('warn', 'ocpp.connection.error', context, { errorName: error.name });
     });
 
-    void this.prisma.chargePoint.update({
-      data: {
-        connectionStatus: ChargePointConnectionStatus.CONNECTED,
-        lastSeenAt: new Date(),
-        version: { increment: 1 },
-      },
-      where: { id: context.chargePointId },
-    });
-    this.log('log', 'ocpp.connection.opened', context);
+    context.processing = this.persistConnected(context, socket);
+    this.log('info', 'ocpp.connection.opened', context);
   }
 
   private async handleRawMessage(
@@ -455,7 +510,15 @@ export class Ocpp16CentralSystemService
       socket.close(1003, 'Binary frames are not supported');
       return;
     }
-    if (!this.consumeRateLimit(context)) {
+    let allowed: boolean;
+    try {
+      allowed = await this.consumeRateLimit(context);
+    } catch {
+      this.log('error', 'ocpp.connection.rate_limit_unavailable', context);
+      socket.close(1013, 'Rate limiter unavailable');
+      return;
+    }
+    if (!allowed) {
       this.log('warn', 'ocpp.connection.rate_limited', context);
       socket.close(1008, 'Message rate exceeded');
       return;
@@ -483,14 +546,15 @@ export class Ocpp16CentralSystemService
     await this.processCommandResponse(context, frame);
   }
 
-  private consumeRateLimit(context: ConnectionContext): boolean {
-    const now = Date.now();
-    if (now - context.rateWindowStartedAt >= 60_000) {
-      context.rateWindowStartedAt = now;
-      context.messagesInWindow = 0;
-    }
-    context.messagesInWindow += 1;
-    return context.messagesInWindow <= environment.ocppMessageRateLimit;
+  private async consumeRateLimit(context: ConnectionContext): Promise<boolean> {
+    if (!environment.rateLimitEnabled) return true;
+    const decision = await this.rateLimiter.consume({
+      key: context.identity,
+      limit: environment.ocppMessageRateLimit,
+      scope: 'ocpp_message',
+      ttlMs: 60_000,
+    });
+    return !decision.isBlocked;
   }
 
   private async processIncomingCall(
@@ -567,7 +631,7 @@ export class Ocpp16CentralSystemService
       });
       if (duplicate?.response) return duplicate.response as unknown as OcppFrame;
     }
-    this.log('log', 'ocpp.call.processed', context, {
+    this.log('info', 'ocpp.call.processed', context, {
       action: call[2],
       correlationId: call[1],
       resultType: response[0],
@@ -930,7 +994,39 @@ export class Ocpp16CentralSystemService
     }
   }
 
-  private async sendCall(
+  private sendCall(
+    identity: string,
+    action: string,
+    payload: OcppJsonObject,
+  ): Promise<OcppJsonObject> {
+    const startedAt = performance.now();
+    const chargePointId = this.connections.get(identity)?.context.chargePointId;
+    return operationTracer.run(
+      'ocpp.command.send',
+      { 'ocpp.action': action, 'ocpp.charge_point_id': chargePointId },
+      async () => {
+        try {
+          const result = await this.sendCallInternal(identity, action, payload);
+          applicationMetrics.observe(
+            'ocpp_command_duration_seconds',
+            (performance.now() - startedAt) / 1_000,
+            { action, result: 'success' },
+          );
+          return result;
+        } catch (error) {
+          applicationMetrics.increment('ocpp_command_failures_total', { action });
+          applicationMetrics.observe(
+            'ocpp_command_duration_seconds',
+            (performance.now() - startedAt) / 1_000,
+            { action, result: 'error' },
+          );
+          throw error;
+        }
+      },
+    );
+  }
+
+  private async sendCallInternal(
     identity: string,
     action: string,
     payload: OcppJsonObject,
@@ -970,7 +1066,7 @@ export class Ocpp16CentralSystemService
           reject(new Error(action + ' could not be sent.'));
         },
       );
-      this.log('log', 'ocpp.command.sent', connection.context, {
+      this.log('info', 'ocpp.command.sent', connection.context, {
         action,
         correlationId: uniqueId,
       });
@@ -1055,24 +1151,139 @@ export class Ocpp16CentralSystemService
     pending.resolve(meterStopWh);
   }
 
+  private async persistConnected(
+    context: ConnectionContext,
+    socket: WebSocket,
+  ): Promise<void> {
+    try {
+      const fencingToken = BigInt(context.ownership.fencingToken);
+      const persisted = await this.prisma.chargePoint.updateMany({
+        data: {
+          connectionFencingToken: fencingToken,
+          connectionInstanceId: context.ownership.instanceId,
+          connectionLeaseExpiresAt: new Date(context.ownership.leaseExpiresAt),
+          connectionOwnerId: context.ownership.connectionId,
+          connectionStatus: ChargePointConnectionStatus.CONNECTED,
+          lastSeenAt: new Date(),
+          version: { increment: 1 },
+        },
+        where: {
+          id: context.chargePointId,
+          OR: [
+            { connectionFencingToken: { lt: fencingToken } },
+            { connectionOwnerId: context.ownership.connectionId },
+          ],
+        },
+      });
+      if (persisted.count !== 1) {
+        this.log('warn', 'ocpp.connection.persist_fenced', context);
+        socket.close(4002, 'Connection ownership superseded');
+      }
+    } catch (error) {
+      this.log('error', 'ocpp.connection.persist_failed', context, {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      socket.terminate();
+    }
+  }
+  private startOwnershipHeartbeat(connection: ActiveConnection): void {
+    connection.ownershipTimer = setInterval(() => {
+      void this.renewOwnership(connection);
+    }, environment.ocppOwnershipHeartbeatMs);
+    connection.ownershipTimer.unref();
+  }
+
+  private async renewOwnership(connection: ActiveConnection): Promise<void> {
+    if (this.connections.get(connection.context.identity)?.socket !== connection.socket) {
+      if (connection.ownershipTimer) clearInterval(connection.ownershipTimer);
+      return;
+    }
+    if (connection.ownershipRenewing) return;
+    connection.ownershipRenewing = true;
+    try {
+      const renewed = await this.ownership.renew(connection.context.ownership);
+      if (!renewed) {
+        if (connection.ownershipTimer) clearInterval(connection.ownershipTimer);
+        connection.ownershipTimer = undefined;
+        this.log('warn', 'ocpp.ownership.lost', connection.context);
+        connection.socket.close(4002, 'Connection ownership lost');
+        return;
+      }
+      connection.context.ownership = renewed;
+      await this.prisma.chargePoint.updateMany({
+        data: { connectionLeaseExpiresAt: new Date(renewed.leaseExpiresAt) },
+        where: {
+          connectionFencingToken: BigInt(renewed.fencingToken),
+          connectionOwnerId: renewed.connectionId,
+          id: connection.context.chargePointId,
+        },
+      });
+    } catch (error) {
+      const leaseExpired =
+        Date.now() >= Date.parse(connection.context.ownership.leaseExpiresAt);
+      this.log(leaseExpired ? 'error' : 'warn', 'ocpp.ownership.renew_failed', connection.context, {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        leaseExpired,
+      });
+      if (leaseExpired) connection.socket.terminate();
+    } finally {
+      connection.ownershipRenewing = false;
+    }
+  }
+
   private async handleDisconnect(
     context: ConnectionContext,
     socket: WebSocket,
   ): Promise<void> {
-    if (this.connections.get(context.identity)?.socket !== socket) return;
+    const active = this.connections.get(context.identity);
+    if (active?.socket !== socket) return;
     this.connections.delete(context.identity);
-    await this.prisma.chargePoint.update({
+    if (active.ownershipTimer) clearInterval(active.ownershipTimer);
+    await context.processing;
+
+    let released: boolean;
+    try {
+      released = await this.ownership.release(context.ownership);
+    } catch (error) {
+      this.log('error', 'ocpp.ownership.release_failed', context, {
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+      });
+      return;
+    }
+    if (!released) {
+      this.log('info', 'ocpp.connection.close_ignored_for_stale_owner', context);
+      return;
+    }
+
+    const disconnected = await this.prisma.chargePoint.updateMany({
       data: {
+        connectionLeaseExpiresAt: new Date(context.ownership.leaseExpiresAt),
         connectionStatus: ChargePointConnectionStatus.DISCONNECTED,
         lastSeenAt: new Date(),
         status: StationStatus.OFFLINE,
         version: { increment: 1 },
       },
-      where: { id: context.chargePointId },
+      where: {
+        connectionFencingToken: BigInt(context.ownership.fencingToken),
+        connectionOwnerId: context.ownership.connectionId,
+        id: context.chargePointId,
+      },
     });
+    if (disconnected.count !== 1) {
+      this.log('info', 'ocpp.connection.close_fenced_by_new_owner', context);
+      return;
+    }
     await this.prisma.connector.updateMany({
       data: { status: ConnectorStatus.OFFLINE, version: { increment: 1 } },
-      where: { evse: { chargePointId: context.chargePointId } },
+      where: {
+        evse: {
+          chargePoint: {
+            connectionFencingToken: BigInt(context.ownership.fencingToken),
+            connectionOwnerId: context.ownership.connectionId,
+            id: context.chargePointId,
+          },
+        },
+      },
     });
     const recoverable = await this.prisma.ocppTransaction.findMany({
       where: {
@@ -1092,7 +1303,7 @@ export class Ocpp16CentralSystemService
         randomUUID(),
       );
     }
-    this.log('log', 'ocpp.connection.closed', context, {
+    this.log('info', 'ocpp.connection.closed', context, {
       recoverableSessions: recoverable.length,
     });
   }
@@ -1167,16 +1378,16 @@ export class Ocpp16CentralSystemService
   }
 
   private log(
-    level: 'log' | 'warn' | 'error',
+    level: 'info' | 'warn' | 'error',
     event: string,
     context?: ConnectionContext,
     details: Record<string, unknown> = {},
   ): void {
-    const entry = JSON.stringify({
-      event,
+    applicationMetrics.recordOcppEvent(event, details, this.connections.size);
+    this.logger.event(level, event, {
+      chargePointId: context?.chargePointId,
       chargePointIdentity: context?.identity,
       ...details,
     });
-    this.logger[level](entry);
   }
-}
+}

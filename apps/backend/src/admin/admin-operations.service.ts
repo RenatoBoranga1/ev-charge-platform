@@ -4,6 +4,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -52,6 +53,30 @@ interface RequestContext {
 
 function hashPayload(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function remoteCommandFailure(error: unknown): {
+  code: string;
+  message: string;
+  status: RemoteCommandStatus;
+} {
+  let code = 'COMMAND_FAILED';
+  let message = 'Falha no comando remoto.';
+  if (error instanceof HttpException) {
+    const response = error.getResponse();
+    if (response && typeof response === 'object' && !Array.isArray(response)) {
+      const details = response as Record<string, unknown>;
+      if (typeof details.code === 'string') code = details.code.slice(0, 100);
+      if (typeof details.message === 'string') message = details.message.slice(0, 500);
+    }
+  }
+  const status =
+    code === 'OCPP_COMMAND_TIMED_OUT'
+      ? RemoteCommandStatus.TIMED_OUT
+      : code === 'OCPP_COMMAND_REJECTED'
+        ? RemoteCommandStatus.REJECTED
+        : RemoteCommandStatus.FAILED;
+  return { code, message, status };
 }
 
 function assertRoleAssignmentAllowed(
@@ -1036,16 +1061,14 @@ export class AdminOperationsService {
         return accepted;
       });
     } catch (error) {
+      const failure = remoteCommandFailure(error);
       await this.prisma.$transaction(async (tx) => {
         const failed = await tx.remoteCommand.update({
           data: {
             completedAt: new Date(),
-            errorCode: 'COMMAND_FAILED',
-            errorMessage:
-              error instanceof Error
-                ? error.message.slice(0, 500)
-                : 'Falha no comando.',
-            status: RemoteCommandStatus.FAILED,
+            errorCode: failure.code,
+            errorMessage: failure.message,
+            status: failure.status,
             version: { increment: 1 },
           },
           where: { id: command.id },
@@ -1068,7 +1091,12 @@ export class AdminOperationsService {
           {
             aggregateId: command.id,
             aggregateType: 'RemoteCommand',
-            eventType: 'RemoteCommandFailed',
+            eventType:
+              failure.status === RemoteCommandStatus.TIMED_OUT
+                ? 'RemoteCommandTimedOut'
+                : failure.status === RemoteCommandStatus.REJECTED
+                  ? 'RemoteCommandRejected'
+                  : 'RemoteCommandFailed',
             payload: { status: failed.status, type: input.type },
             tenantId: user.tenantId,
           },

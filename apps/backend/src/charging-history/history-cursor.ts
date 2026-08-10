@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/common';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { environment } from '../config/environment';
+import { activeSecretVersions, type RotatingSecret } from '../config/secrets/secrets-provider';
 import { ChargingHistorySort } from './dto/charging-history-query.dto';
 
 export interface HistoryCursor {
@@ -11,12 +12,17 @@ export interface HistoryCursor {
   value: string;
 }
 
-const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export const HISTORY_CURSOR_SECRETS = Symbol('HISTORY_CURSOR_SECRETS');
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 @Injectable()
 export class HistoryCursorCodec {
-  private readonly secret = environment.historyCursorSecret;
+  constructor(
+    @Optional()
+    @Inject(HISTORY_CURSOR_SECRETS)
+    private readonly secrets: RotatingSecret = environment.historyCursorSecrets,
+  ) {}
 
   encode(value: HistoryCursor): string {
     const payload = Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -27,12 +33,8 @@ export class HistoryCursorCodec {
     try {
       const [payload, signature, extra] = value.split('.');
       if (!payload || !signature || extra) throw new Error('Malformed cursor.');
-      const expected = Buffer.from(this.sign(payload));
-      const received = Buffer.from(signature);
-      if (
-        expected.length !== received.length ||
-        !timingSafeEqual(expected, received)
-      ) {
+      const received = Buffer.from(signature, 'base64url');
+      if (!this.hasValidSignature(payload, received)) {
         throw new Error('Invalid signature.');
       }
       const decoded = JSON.parse(
@@ -48,11 +50,7 @@ export class HistoryCursorCodec {
       ) {
         throw new Error('Invalid payload.');
       }
-      if (
-        [ChargingHistorySort.OLDEST, ChargingHistorySort.RECENT].includes(
-          decoded.sort,
-        )
-      ) {
+      if ([ChargingHistorySort.OLDEST, ChargingHistorySort.RECENT].includes(decoded.sort)) {
         if (Number.isNaN(new Date(decoded.value).getTime())) {
           throw new Error('Invalid date cursor.');
         }
@@ -69,8 +67,13 @@ export class HistoryCursorCodec {
   }
 
   private sign(payload: string): string {
-    return createHmac('sha256', this.secret)
-      .update(payload)
-      .digest('base64url');
+    return createHmac('sha256', this.secrets.current.value).update(payload).digest('base64url');
+  }
+
+  private hasValidSignature(payload: string, received: Buffer): boolean {
+    return activeSecretVersions(this.secrets).some((version) => {
+      const expected = createHmac('sha256', version.value).update(payload).digest();
+      return expected.length === received.length && timingSafeEqual(expected, received);
+    });
   }
 }

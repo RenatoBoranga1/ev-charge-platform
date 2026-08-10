@@ -1,0 +1,68 @@
+groups:
+  - name: solis-availability
+    rules:
+      - alert: SolisApiUnavailable
+        expr: up{job="solis-backend"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: Solis backend is not scrapeable
+
+      - alert: SolisHttpErrorBudgetBurn
+        expr: sum(rate(http_errors_total{status_class="5xx"}[5m])) / clamp_min(sum(rate(http_requests_total[5m])), 1) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Backend 5xx ratio exceeds five percent
+
+      - alert: SolisEventLoopLagHigh
+        expr: event_loop_lag_seconds > 0.25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Node.js event-loop lag is elevated
+
+  - name: solis-domain-reliability
+    rules:
+      - alert: SolisOutboxBacklogOld
+        expr: outbox_oldest_pending_age_seconds > 60
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Oldest pending Outbox event exceeds one minute
+
+      - alert: SolisOutboxDeadLetterPresent
+        expr: outbox_dlq_events > 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: Outbox dead-letter queue is not empty
+
+      - alert: SolisOcppDisconnectSpike
+        expr: sum(rate(ocpp_disconnections_total[5m])) > 0.2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: OCPP disconnections exceed the local baseline
+
+      - alert: SolisOcppCommandFailures
+        expr: sum(rate(ocpp_command_failures_total[5m])) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: OCPP remote command failures are elevated
+
+      - alert: SolisPaymentReconciliationMismatch
+        expr: payment_reconciliation_mismatches > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Payment reconciliation has an unresolved mismatch

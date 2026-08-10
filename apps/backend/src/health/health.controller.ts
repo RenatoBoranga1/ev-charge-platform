@@ -1,37 +1,32 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get, Res } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 
 import { Public } from '../auth/public.decorator';
-import { PrismaService } from '../database/prisma.service';
-import { RedisService } from '../redis/redis.service';
+import { HealthService, type ReadinessSnapshot } from './health.service';
 
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly redis: RedisService,
-  ) {}
+  constructor(private readonly health: HealthService) {}
+
+  @Public()
+  @Get('live')
+  live(): ReturnType<HealthService['live']> {
+    return this.health.live();
+  }
+
+  @Public()
+  @Get('ready')
+  async ready(@Res({ passthrough: true }) response: Response): Promise<ReadinessSnapshot> {
+    const result = await this.health.readiness();
+    if (result.status !== 'ok') response.status(503);
+    return result;
+  }
 
   @Public()
   @Get()
-  async check(): Promise<{
-    database: string;
-    redis: string;
-    service: string;
-    status: string;
-  }> {
-    try {
-      await this.prisma.$queryRaw`SELECT 1`;
-      const redis = await this.redis.ping();
-      return {
-        database: 'up',
-        redis: redis === 'PONG' ? 'up' : 'down',
-        service: 'solis-backend',
-        status: 'ok',
-      };
-    } catch {
-      throw new ServiceUnavailableException('Dependência indisponível.');
-    }
+  async check(@Res({ passthrough: true }) response: Response): Promise<ReadinessSnapshot> {
+    return this.ready(response);
   }
 }
