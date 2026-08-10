@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 ARG NODE_IMAGE=node:22.23.2-bookworm-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436
-ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.29.8-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 
 FROM ${NODE_IMAGE} AS builder
 
@@ -38,6 +38,10 @@ LABEL org.opencontainers.image.created=$BUILD_DATE \
   org.opencontainers.image.source="https://github.com/RenatoBoranga1/ev-charge-platform" \
   org.opencontainers.image.title="Solis Admin Web" \
   org.opencontainers.image.version=$VERSION
+
+USER root
+RUN apk del curl libcurl \
+  && apk add --no-cache libcrypto3=3.5.7-r0 libssl3=3.5.7-r0
 
 COPY apps/admin-web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/apps/admin-web/dist /usr/share/nginx/html
