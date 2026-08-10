@@ -173,7 +173,7 @@ test('hides unauthorized actions and denies a protected direct route', async ({ 
 
 test('opens the production operations view with safe runtime data', async ({ page }) => {
   await login(page);
-  await page.getByRole('link', { name: 'Operações' }).click();
+  await page.getByRole('link', { exact: true, name: 'Operações' }).click();
   await expect(page).toHaveURL(/\/admin\/operations$/);
   await expect(page.getByRole('heading', { name: 'Operações da plataforma' })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Instâncias ativas da plataforma' })).toBeVisible();
