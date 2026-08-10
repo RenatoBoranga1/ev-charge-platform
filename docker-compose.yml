@@ -135,11 +135,13 @@ services:
     user: '1000:1000'
     environment:
       <<: *backend-environment
+      MIGRATION_MAX_ATTEMPTS: ${MIGRATION_MAX_ATTEMPTS:-5}
+      MIGRATION_RETRY_DELAY_MS: ${MIGRATION_RETRY_DELAY_MS:-2000}
     command:
       - sh
       - -c
       - >-
-        pnpm --filter @solis/database migrate:deploy &&
+        pnpm --filter @solis/database migrate:deploy:retry &&
         pnpm --filter @solis/database seed
     depends_on:
       postgres:
