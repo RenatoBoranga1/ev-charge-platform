@@ -1,0 +1,8 @@
+# False positives introduced in 947577b: documented placeholders and test-only values.
+# Keep these fingerprint-specific so future findings in the same files remain blocking.
+947577b937c3e5fdb720772ab05a6c58dbbe9e89:apps/backend/test/environment.spec.ts:generic-api-key:88
+947577b937c3e5fdb720772ab05a6c58dbbe9e89:.env.example:generic-api-key:17
+947577b937c3e5fdb720772ab05a6c58dbbe9e89:apps/backend/.env.example:generic-api-key:13
+947577b937c3e5fdb720772ab05a6c58dbbe9e89:.env.example:generic-api-key:34
+947577b937c3e5fdb720772ab05a6c58dbbe9e89:apps/backend/.env.example:generic-api-key:19
+947577b937c3e5fdb720772ab05a6c58dbbe9e89:apps/backend/.env.example:generic-api-key:21

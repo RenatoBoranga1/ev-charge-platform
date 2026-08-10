@@ -164,7 +164,9 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build Android JavaScript bundle
-        run: pnpm --filter @solis/mobile-driver build
+        run: |
+          pnpm --filter @solis/design-tokens build
+          pnpm --filter @solis/mobile-driver build
 
       - name: Generate CycloneDX mobile bundle SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0

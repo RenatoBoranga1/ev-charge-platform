@@ -19,7 +19,10 @@ test('runtime images are immutable, multi-stage and non-root', () => {
   assert.match(dockerfile, /rm -rf \/usr\/local\/lib\/node_modules\/npm/);
   assert.match(adminDockerfile, /nginx-unprivileged:1\.\d+\.\d+-alpine@sha256:[a-f0-9]{64}/);
   assert.match(adminDockerfile, /apk del curl libcurl/);
-  assert.match(adminDockerfile, /libcrypto3=\d+\.\d+\.\d+-r\d+ libssl3=\d+\.\d+\.\d+-r\d+/);
+  assert.match(adminDockerfile, /libcrypto3=\d+\.\d+\.\d+-r\d+/);
+  assert.match(adminDockerfile, /libexpat=\d+\.\d+\.\d+-r\d+/);
+  assert.match(adminDockerfile, /libssl3=\d+\.\d+\.\d+-r\d+/);
+  assert.match(adminDockerfile, /libxml2=\d+\.\d+\.\d+-r\d+/);
   assert.match(adminDockerfile, /USER 101:101/);
 });
 

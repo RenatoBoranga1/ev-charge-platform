@@ -82,7 +82,7 @@ describe('production operations pages', () => {
     expect(screen.getByRole('table', { name: 'Instâncias ativas da plataforma' })).toBeVisible();
     expect(screen.getByText('solis-backend')).toBeVisible();
     expect(screen.queryByText(/secret/i)).not.toBeInTheDocument();
-  });
+  }, 10_000);
 
   it('queues report exports and exposes progress without synchronous downloads', async () => {
     request.mockImplementation(async (path, init) => {

@@ -58,7 +58,11 @@ test('manifest validation rejects incomplete metadata and traversal', () => {
   assert.equal(validateManifest(manifest()).manifestVersion, 1);
   assert.throws(() => validateManifest(manifest({ sha256: 'bad' })), /checksum/);
   assert.throws(
-    () => backupFileFromManifest('C:\\backups\\safe.manifest.json', manifest({ backupFile: '..\\escape.dump' })),
+    () =>
+      backupFileFromManifest(
+        path.join('backups', 'safe.manifest.json'),
+        manifest({ backupFile: path.join('..', 'escape.dump') }),
+      ),
     /outside/,
   );
 });

@@ -190,7 +190,7 @@ A migração habilita PostGIS, mantém latitude/longitude para interoperabilidad
 
     pnpm lint
     pnpm typecheck
-    pnpm test -- -- --coverage
+    pnpm test -- --coverage
     pnpm build
 
 A cobertura mínima inicial é 80% para statements, 70% para branches, 75% para functions e 80% para lines.

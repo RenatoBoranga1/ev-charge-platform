@@ -41,7 +41,11 @@ LABEL org.opencontainers.image.created=$BUILD_DATE \
 
 USER root
 RUN apk del curl libcurl \
-  && apk add --no-cache libcrypto3=3.5.7-r0 libssl3=3.5.7-r0
+  && apk add --no-cache \
+    libcrypto3=3.5.7-r0 \
+    libexpat=2.8.2-r0 \
+    libssl3=3.5.7-r0 \
+    libxml2=2.13.9-r1
 
 COPY apps/admin-web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/apps/admin-web/dist /usr/share/nginx/html
