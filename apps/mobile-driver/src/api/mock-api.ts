@@ -4,6 +4,7 @@ import type {
   ChargingApi,
   ChargingHistoryApi,
   DashboardApi,
+  NotificationsApi,
   NearbyStationsOptions,
   PaymentsApi,
   CreatePaymentMethodInput,
@@ -11,6 +12,10 @@ import type {
   RoutePlannerProvider,
   StartChargingInput,
   StationsApi,
+  ReservationsApi,
+  SupportApi,
+  CreateReservationInput,
+  CreateSupportTicketInput,
   UsersApi,
   VehiclesApi,
 } from './contracts';
@@ -37,11 +42,13 @@ import type {
   ChargingSession,
   ChargingSessionRealtimeEvent,
   ChargingSummary,
+  AppNotification,
   LoginInput,
   AutoRechargeRule,
   ChargingReceipt,
   PaymentMethod,
   PaymentIntent,
+  NotificationPreference,
   RegisterInput,
   Reservation,
   Wallet,
@@ -52,6 +59,7 @@ import type {
   Station,
   StationFilters,
   UserProfile,
+  SupportTicket,
   UpdateProfileInput,
   VehicleCreateInput,
   VehicleListFilters,
@@ -258,26 +266,196 @@ export class MockStationsApi implements StationsApi {
     return station;
   }
 
-  async createReservation(stationId: string, connectorId: string): Promise<Reservation> {
-    await wait();
-    const station = await this.getById(stationId);
-    const connector = station.connectors.find((item) => item.id === connectorId);
-    if (!connector || connector.status !== 'AVAILABLE') {
-      throw new Error('Não foi possível reservar este conector.');
-    }
+}
 
-    return {
+let reservationState = [...mockReservations];
+
+export class MockReservationsApi implements ReservationsApi {
+  async create(input: CreateReservationInput): Promise<Reservation> {
+    await wait();
+    const station = mockStations.find((candidate) =>
+      candidate.connectors.some((connector) => connector.id === input.connectorId),
+    );
+    const connector = station?.connectors.find((candidate) => candidate.id === input.connectorId);
+    if (!station || !connector || connector.status !== 'AVAILABLE') {
+      throw new Error('Nao foi possivel reservar este conector.');
+    }
+    const reservation: Reservation = {
+      arrivalDeadlineAt: new Date(
+        Math.min(new Date(input.endsAt).getTime(), new Date(input.startsAt).getTime() + 900_000),
+      ).toISOString(),
+      cancellationReason: null,
+      connector: {
+        chargePointId: `mock-charge-point-${connector.id}`,
+        code: connector.code,
+        evseId: `mock-evse-${connector.id}`,
+        id: connector.id,
+        number: connector.number,
+        plugType: connector.plugType,
+      },
+      endsAt: input.endsAt,
       id: `reservation-${Date.now()}`,
-      stationName: station.name,
-      connectorLabel: `${connector.plugType} · ${connector.maximumPowerKw} kW`,
-      startsAt: new Date(Date.now() + 3_600_000).toISOString(),
+      startsAt: input.startsAt,
+      station: { address: station.address, id: station.id, name: station.name },
       status: 'CONFIRMED',
+      vehicle: null,
+      version: 1,
     };
+    reservationState = [reservation, ...reservationState];
+    return reservation;
   }
 
-  async listReservations(): Promise<Reservation[]> {
+  async list(): Promise<Reservation[]> {
     await wait();
-    return [...mockReservations];
+    return [...reservationState];
+  }
+
+  async cancel(
+    reservationId: string,
+    version: number,
+    _idempotencyKey: string,
+    reason?: string,
+  ): Promise<Reservation> {
+    await wait();
+    const reservation = reservationState.find((item) => item.id === reservationId);
+    if (!reservation) throw new Error('Reserva nao encontrada.');
+    if (reservation.version !== version) throw new Error('A reserva foi alterada.');
+    const cancelled: Reservation = {
+      ...reservation,
+      cancellationReason: reason ?? 'Cancelada pelo motorista.',
+      status: 'CANCELLED',
+      version: version + 1,
+    };
+    reservationState = reservationState.map((item) =>
+      item.id === reservationId ? cancelled : item,
+    );
+    return cancelled;
+  }
+}
+
+let notificationState: AppNotification[] = [
+  {
+    body: 'Sua reserva na Solis Centro esta confirmada.',
+    createdAt: new Date().toISOString(),
+    eventType: 'ReservationConfirmed',
+    id: 'notification-mock-1',
+    readAt: null,
+    title: 'Reserva confirmada',
+  },
+];
+
+export class MockNotificationsApi implements NotificationsApi {
+  async list(unreadOnly = false): Promise<AppNotification[]> {
+    await wait();
+    return notificationState.filter((item) => !unreadOnly || !item.readAt);
+  }
+
+  async unreadCount(): Promise<number> {
+    await wait();
+    return notificationState.filter((item) => !item.readAt).length;
+  }
+
+  async markRead(notificationId: string): Promise<void> {
+    await wait();
+    notificationState = notificationState.map((item) =>
+      item.id === notificationId ? { ...item, readAt: new Date().toISOString() } : item,
+    );
+  }
+
+  async markAllRead(): Promise<void> {
+    await wait();
+    const readAt = new Date().toISOString();
+    notificationState = notificationState.map((item) => ({ ...item, readAt }));
+  }
+
+  async preferences(): Promise<NotificationPreference[]> {
+    await wait();
+    return [
+      {
+        emailEnabled: true,
+        eventType: 'ReservationConfirmed',
+        inAppEnabled: true,
+        pushEnabled: false,
+        version: 0,
+      },
+    ];
+  }
+
+  async updatePreference(
+    eventType: string,
+    input: Omit<NotificationPreference, 'eventType'>,
+  ): Promise<NotificationPreference> {
+    await wait();
+    return { ...input, eventType, version: input.version + 1 };
+  }
+}
+
+let supportState: SupportTicket[] = [];
+
+export class MockSupportApi implements SupportApi {
+  async create(input: CreateSupportTicketInput): Promise<SupportTicket> {
+    await wait();
+    const createdAt = new Date().toISOString();
+    const ticket: SupportTicket = {
+      category: input.category,
+      createdAt,
+      id: `support-${Date.now()}`,
+      messages: [
+        {
+          authorType: 'DRIVER',
+          body: input.message,
+          createdAt,
+          id: `support-message-${Date.now()}`,
+        },
+      ],
+      priority: input.priority ?? 'NORMAL',
+      referenceCode: `SOL-2026-${String(Date.now()).slice(-6)}`,
+      status: 'OPEN',
+      subject: input.subject,
+      version: 1,
+    };
+    supportState = [ticket, ...supportState];
+    return ticket;
+  }
+
+  async list(): Promise<SupportTicket[]> {
+    await wait();
+    return [...supportState];
+  }
+
+  async get(ticketId: string): Promise<SupportTicket> {
+    await wait();
+    const ticket = supportState.find((item) => item.id === ticketId);
+    if (!ticket) throw new Error('Chamado nao encontrado.');
+    return ticket;
+  }
+
+  async addMessage(ticketId: string, body: string): Promise<SupportTicket> {
+    const ticket = await this.get(ticketId);
+    const updated: SupportTicket = {
+      ...ticket,
+      messages: [
+        ...ticket.messages,
+        {
+          authorType: 'DRIVER',
+          body,
+          createdAt: new Date().toISOString(),
+          id: `support-message-${Date.now()}`,
+        },
+      ],
+      status: 'IN_PROGRESS',
+      version: ticket.version + 1,
+    };
+    supportState = supportState.map((item) => (item.id === ticketId ? updated : item));
+    return updated;
+  }
+
+  async close(ticketId: string, version: number): Promise<SupportTicket> {
+    const ticket = await this.get(ticketId);
+    if (ticket.version !== version) throw new Error('O chamado foi alterado.');
+    const updated = { ...ticket, status: 'CLOSED' as const, version: version + 1 };
+    supportState = supportState.map((item) => (item.id === ticketId ? updated : item));
+    return updated;
   }
 }
 
@@ -1074,5 +1252,8 @@ export function createMockApiClients(): ApiClients {
     vehicles: new MockVehiclesApi(),
     payments: new MockPaymentsApi(),
     routePlanner: new MockRoutePlannerProvider(),
+    reservations: new MockReservationsApi(),
+    notifications: new MockNotificationsApi(),
+    support: new MockSupportApi(),
   };
 }

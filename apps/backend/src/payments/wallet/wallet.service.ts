@@ -780,6 +780,7 @@ export class WalletService {
         after: {
           amountMinor: money.amountMinor.toString(),
           currency: money.currency,
+          userId: user.sub,
         },
         correlationId,
         entityId: walletId,
@@ -796,6 +797,7 @@ export class WalletService {
         payload: {
           amountMinor: money.amountMinor.toString(),
           currency: money.currency,
+          userId: user.sub,
         },
         tenantId: user.tenantId,
       },

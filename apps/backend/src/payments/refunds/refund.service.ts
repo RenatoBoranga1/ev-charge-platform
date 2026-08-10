@@ -192,6 +192,7 @@ export class RefundService {
             amountMinor: amountMinor.toString(),
             currency: intent.currency,
             paymentIntentId,
+            userId: user.sub,
           },
           tenantId: user.tenantId,
         },

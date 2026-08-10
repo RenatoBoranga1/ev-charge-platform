@@ -10,6 +10,9 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DriversPage } from '../features/drivers/DriversPage';
 import { OperatorsPage } from '../features/operators/OperatorsPage';
 import { OperationsPage } from '../features/operations/OperationsPage';
+import { NotificationDeliveriesPage } from '../features/notifications/NotificationDeliveriesPage';
+import { ReservationsPage } from '../features/reservations/ReservationsPage';
+import { SupportPage } from '../features/support/SupportPage';
 import { PaymentsPage } from '../features/payments/PaymentsPage';
 import { ReconciliationPage } from '../features/payments/ReconciliationPage';
 import { ReportsPage } from '../features/reports/ReportsPage';
@@ -74,6 +77,9 @@ export function App() {
               <Route element={<SessionsPage />} path="sessions" />
               <Route element={<SessionDetailPage />} path="sessions/:sessionId" />
               <Route element={<CommandsPage />} path="commands" />
+              <Route element={<ReservationsPage />} path="reservations" />
+              <Route element={<NotificationDeliveriesPage />} path="notifications" />
+              <Route element={<SupportPage />} path="support" />
               <Route element={<DriversPage />} path="drivers" />
               <Route element={<PaymentsPage />} path="payments" />
               <Route

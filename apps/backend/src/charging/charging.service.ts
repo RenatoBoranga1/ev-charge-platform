@@ -21,6 +21,7 @@ import { PrismaService } from '../database/prisma.service';
 import { DomainEventPublisher } from '../outbox/domain-event-publisher';
 import { ChargingPaymentPolicy } from '../payments/charging/charging-payment.policy';
 import { Money } from '../payments/money';
+import { ReservationsService } from '../reservations/reservations.service';
 import { StationsService } from '../stations/stations.service';
 import {
   chargingSessionInclude,
@@ -68,6 +69,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
     private readonly realtime: ChargingRealtimeGateway,
     private readonly chargerEvents: ChargerEventRelay,
     private readonly paymentPolicy: ChargingPaymentPolicy,
+    private readonly reservations: ReservationsService,
   ) {}
 
   onModuleInit(): void {
@@ -158,6 +160,13 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
               const chargePoint = connector.evse.chargePoint;
               const station = chargePoint.station;
               const now = new Date();
+              const reservation = await this.reservations.assertConnectorAccessForCharging(
+                tx,
+                connector.id,
+                user,
+                now,
+                input.reservationId,
+              );
               const tariff = await tx.tariff.findFirst({
                 orderBy: { validFrom: 'desc' },
                 where: {
@@ -179,7 +188,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
                 parkingFeeHour: Number(tariff.parkingFeeHour),
                 pricePerKwh: Number(tariff.pricePerKwh),
               };
-              const reservation = await tx.connector.updateMany({
+              const connectorClaim = await tx.connector.updateMany({
                 data: {
                   status: ConnectorStatus.RESERVED,
                   version: { increment: 1 },
@@ -190,7 +199,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
                   version: connector.version,
                 },
               });
-              if (reservation.count !== 1) {
+              if (connectorClaim.count !== 1) {
                 throw new ConflictException({
                   code: 'CONNECTOR_CONCURRENCY_CONFLICT',
                   message: 'O conector acabou de ser ocupado.',
@@ -203,6 +212,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
                   connectorId: connector.id,
                   evseId: connector.evse.id,
                   idempotencyKey,
+                  reservationId: reservation?.id,
                   stationId: station.id,
                   status: ChargingSessionStatus.PENDING,
                   tariffId: tariff.id,
@@ -212,6 +222,14 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
                 },
                 include: chargingSessionInclude,
               });
+              if (reservation) {
+                await this.reservations.activateForCharging(
+                  tx,
+                  reservation,
+                  user,
+                  correlationId,
+                );
+              }
               await tx.auditLog.create({
                 data: {
                   action: 'CHARGING_SESSION_CREATED',
@@ -743,6 +761,12 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
           totalAmount: price.totalAmount,
         },
       );
+      await this.reservations.completeForCharging(
+        tx,
+        current.reservationId,
+        user,
+        correlationId,
+      );
       await tx.user.update({
         data: {
           avoidedCo2Kg: { increment: energyKwh * 0.0817 },
@@ -839,6 +863,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
             correlationId,
             recoverable: true,
             status: recoverable.status,
+            userId: current.userId,
             version: recoverable.version,
           },
           tenantId: user.tenantId,
@@ -879,7 +904,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
         },
         where: { id: current.connectorId },
       });
-      return this.transition(
+      const failed = await this.transition(
         tx,
         current,
         ChargingSessionStatus.FAILED,
@@ -891,6 +916,14 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
           stoppedAt: current.startedAt ? new Date() : null,
         },
       );
+      await this.reservations.cancelForChargingFailure(
+        tx,
+        current.reservationId,
+        user,
+        correlationId,
+        reason,
+      );
+      return failed;
     });
     await this.paymentPolicy.cancel(sessionId, user, correlationId);
     this.publishRealtime(failed);
@@ -955,6 +988,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
           correlationId,
           from: current.status,
           to: updated.status,
+          userId: updated.userId,
           version: updated.version,
         },
         tenantId: user.tenantId,

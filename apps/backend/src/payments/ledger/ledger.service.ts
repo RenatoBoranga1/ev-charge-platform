@@ -227,7 +227,7 @@ export class LedgerService {
         aggregateId: posted.id,
         aggregateType: 'LedgerTransaction',
         eventType: 'LedgerTransactionPosted',
-        payload: { status: posted.status, type: posted.type },
+        payload: { status: posted.status, type: posted.type, userId: input.userId },
         tenantId: input.tenantId,
       },
       client,

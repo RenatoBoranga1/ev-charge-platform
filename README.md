@@ -271,7 +271,35 @@ Comandos principais de evidência operacional:
 
 A infraestrutura opcional de observabilidade sobe com o profile `observability`. Consulte `docs/operations`, `docs/runbooks` e os ADRs 012–015. Esses controles formam uma base para homologação; não representam certificação, lançamento comercial nem substituem serviços gerenciados de produção.
 
+## Reservas, notificacoes e suporte
+
+A Fase 8 adiciona agenda transacional por conector, integracao opcional da reserva com a sessao de
+recarga, central in-app, email local pelo Mailpit e chamados com SLA. O PostgreSQL rejeita
+sobreposicoes concorrentes por conector e motorista; Redis melhora idempotencia e coordena jobs,
+mas nao substitui as constraints do banco.
+
+APIs principais:
+
+    POST /v1/reservations
+    GET  /v1/reservations
+    POST /v1/reservations/:id/cancel
+    GET  /v1/notifications
+    POST /v1/notifications/read-all
+    POST /v1/support/tickets
+    GET  /v1/support/tickets
+
+O portal administrativo inclui reservas, entregas de notificacao e fila de suporte. O mobile
+oferece agendamento, cancelamento, historico, leitura de notificacoes e abertura de chamados. As
+decisoes e limites estao em
+`docs/architecture/adr-016-reservations-notifications-support.md`.
+
 ## Limitacoes atuais
+
+- Push possui contrato, preferencia e fila persistida, mas ainda nao possui adaptador de provedor.
+- Email da Fase 8 foi validado apenas com SMTP local/Mailpit; producao exige provedor, dominio e
+  politicas de entrega e descadastro.
+- Reservas recorrentes, lista de espera, penalidades de no-show e anexos de suporte nao fazem parte
+  deste recorte.
 
 - O portal administrativo ainda não expõe CRUD visual completo de charge
   points/EVSEs/conectores, restauração de estação, resolução manual de

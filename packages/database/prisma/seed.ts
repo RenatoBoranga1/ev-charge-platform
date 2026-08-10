@@ -17,6 +17,8 @@ import {
   PaymentMethodStatus,
   PaymentMethodType,
   PlugType,
+  NotificationChannel,
+  NotificationDeliveryStatus,
   OperatorMembershipStatus,
   OperatorRole,
   Prisma,
@@ -25,8 +27,14 @@ import {
   ReceiptStatus,
   RemoteCommandStatus,
   RemoteCommandType,
+  ReservationStatus,
   RefundStatus,
   StationStatus,
+  SupportMessageAuthorType,
+  SupportMessageVisibility,
+  SupportTicketCategory,
+  SupportTicketPriority,
+  SupportTicketStatus,
   TariffPublicationStatus,
   UserRole,
   VehicleStatus,
@@ -66,6 +74,12 @@ const ids = {
   walletRefund: 'b0000000-0000-4000-8000-000000000014',
   walletReserved: 'b0000000-0000-4000-8000-000000000015',
   walletRevenue: 'b0000000-0000-4000-8000-000000000016',
+  demoReservation: 'c0000000-0000-4000-8000-000000000001',
+  demoNotification: 'c0000000-0000-4000-8000-000000000002',
+  demoNotificationDelivery: 'c0000000-0000-4000-8000-000000000003',
+  demoNotificationTemplate: 'c0000000-0000-4000-8000-000000000004',
+  demoSupportTicket: 'c0000000-0000-4000-8000-000000000005',
+  demoSupportMessage: 'c0000000-0000-4000-8000-000000000006',
   connectorOne: 'd7d92f80-36a3-47ec-bf60-b931453bdb39',
   connectorThree: 'e6eb9afe-014b-4ec0-9601-3292b2c59191',
   connectorTwo: 'e6b90a41-ea5e-4b2f-9a73-13de0f4f9871',
@@ -1158,6 +1172,102 @@ async function main(): Promise<void> {
       meterWh: 106_172n,
       powerKw: 0,
       sampledAt: demoCompletedAt,
+    },
+  });
+  const reservationStartsAt = new Date('2099-12-20T14:00:00.000Z');
+  const reservationEndsAt = new Date('2099-12-20T15:00:00.000Z');
+  await prisma.reservation.upsert({
+    where: { id: ids.demoReservation },
+    update: {
+      arrivalDeadlineAt: new Date('2099-12-20T14:15:00.000Z'),
+      endsAt: reservationEndsAt,
+      startsAt: reservationStartsAt,
+      status: ReservationStatus.CONFIRMED,
+    },
+    create: {
+      arrivalDeadlineAt: new Date('2099-12-20T14:15:00.000Z'),
+      confirmedAt: new Date(),
+      connectorId: ids.connectorOne,
+      endsAt: reservationEndsAt,
+      id: ids.demoReservation,
+      idempotencyKey: 'seed-phase8-reservation',
+      startsAt: reservationStartsAt,
+      stationId: ids.stationOne,
+      status: ReservationStatus.CONFIRMED,
+      tenantId: ids.tenant,
+      userId: ids.user,
+      vehicleId: ids.vehicle,
+    },
+  });
+  await prisma.notification.upsert({
+    where: { id: ids.demoNotification },
+    update: {
+      body: 'Sua reserva demonstrativa esta confirmada.',
+      title: 'Reserva confirmada',
+    },
+    create: {
+      body: 'Sua reserva demonstrativa esta confirmada.',
+      data: { reservationId: ids.demoReservation },
+      deduplicationKey: 'seed-phase8-reservation-confirmed',
+      eventType: 'ReservationConfirmed',
+      id: ids.demoNotification,
+      tenantId: ids.tenant,
+      title: 'Reserva confirmada',
+      userId: ids.user,
+    },
+  });
+  await prisma.notificationDelivery.upsert({
+    where: { id: ids.demoNotificationDelivery },
+    update: { status: NotificationDeliveryStatus.DELIVERED },
+    create: {
+      channel: NotificationChannel.IN_APP,
+      deliveredAt: new Date(),
+      id: ids.demoNotificationDelivery,
+      notificationId: ids.demoNotification,
+      status: NotificationDeliveryStatus.DELIVERED,
+    },
+  });
+  await prisma.notificationTemplate.upsert({
+    where: { id: ids.demoNotificationTemplate },
+    update: { body: 'Sua reserva foi confirmada para {{startsAt}}.' },
+    create: {
+      body: 'Sua reserva foi confirmada para {{startsAt}}.',
+      channel: NotificationChannel.EMAIL,
+      eventType: 'ReservationConfirmed',
+      id: ids.demoNotificationTemplate,
+      key: 'reservation-confirmed',
+      locale: 'pt-BR',
+      subject: 'Reserva Solis confirmada',
+      tenantId: ids.tenant,
+    },
+  });
+  await prisma.supportTicket.upsert({
+    where: { id: ids.demoSupportTicket },
+    update: { status: SupportTicketStatus.OPEN },
+    create: {
+      category: SupportTicketCategory.CHARGING,
+      id: ids.demoSupportTicket,
+      priority: SupportTicketPriority.NORMAL,
+      referenceCode: 'SOL-2099-DEMO0001',
+      requesterId: ids.user,
+      slaFirstResponseAt: new Date('2099-12-21T12:00:00.000Z'),
+      slaResolutionAt: new Date('2099-12-23T12:00:00.000Z'),
+      status: SupportTicketStatus.OPEN,
+      subject: 'Chamado demonstrativo',
+      tenantId: ids.tenant,
+    },
+  });
+  await prisma.supportMessage.upsert({
+    where: { id: ids.demoSupportMessage },
+    update: { body: 'Preciso de ajuda com o conector demonstrativo.' },
+    create: {
+      authorType: SupportMessageAuthorType.DRIVER,
+      authorUserId: ids.user,
+      body: 'Preciso de ajuda com o conector demonstrativo.',
+      id: ids.demoSupportMessage,
+      tenantId: ids.tenant,
+      ticketId: ids.demoSupportTicket,
+      visibility: SupportMessageVisibility.PUBLIC,
     },
   });
   console.info('Seed Solis concluído.');

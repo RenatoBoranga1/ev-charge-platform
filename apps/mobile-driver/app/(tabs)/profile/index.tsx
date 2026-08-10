@@ -132,6 +132,16 @@ export default function ProfileScreen() {
 
       <AppCard>
         <ProfileMenuRow
+          icon="calendar-outline"
+          label="Reservas"
+          onPress={() => router.push('/(tabs)/profile/reservations')}
+        />
+        <ProfileMenuRow
+          icon="notifications-outline"
+          label="Notificacoes"
+          onPress={() => router.push('/(tabs)/profile/notifications' as never)}
+        />
+        <ProfileMenuRow
           icon="headset-outline"
           label="Suporte"
           onPress={() => router.push('/(tabs)/profile/support')}

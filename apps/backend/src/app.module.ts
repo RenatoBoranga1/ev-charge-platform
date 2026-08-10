@@ -17,6 +17,7 @@ import { DistributedModule } from './distributed/distributed.module';
 import { DistributedRateLimiterService } from './distributed/distributed-rate-limiter.service';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './observability/metrics/metrics.module';
+import { NotificationsModule } from './notifications/notifications.module';
 import { TracingModule } from './observability/tracing/tracing.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
@@ -32,6 +33,7 @@ import {
 } from './security/distributed-throttler';
 import { ReservationsModule } from './reservations/reservations.module';
 import { StationsModule } from './stations/stations.module';
+import { SupportModule } from './support/support.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
@@ -57,6 +59,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ReportExportModule,
     DashboardModule,
     AdminModule,
+    NotificationsModule,
     OutboxModule,
     AuthModule,
     UsersModule,
@@ -67,6 +70,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ChargingHistoryModule,
     ChargingModule,
     PaymentsModule,
+    SupportModule,
     HealthModule,
   ],
   providers: [

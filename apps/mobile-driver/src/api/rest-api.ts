@@ -4,6 +4,7 @@ import type {
   ChargingApi,
   ChargingHistoryApi,
   DashboardApi,
+  NotificationsApi,
   NearbyStationsOptions,
   PaymentsApi,
   RoutePlannerProvider,
@@ -11,6 +12,10 @@ import type {
   CreateTopUpInput,
   StartChargingInput,
   StationsApi,
+  ReservationsApi,
+  SupportApi,
+  CreateReservationInput,
+  CreateSupportTicketInput,
   UsersApi,
   VehiclesApi,
 } from './contracts';
@@ -18,6 +23,7 @@ import { tokenStorage } from '@/auth/token-storage';
 import { AppLogger } from '@/logging/AppLogger';
 import type {
   AutoRechargeRule,
+  AppNotification,
   AuthSession,
   AuthTokens,
   ChargingReceipt,
@@ -34,6 +40,7 @@ import type {
   LoginInput,
   PaymentMethod,
   PaymentIntent,
+  NotificationPreference,
   Wallet,
   WalletTransactionPage,
   RegisterInput,
@@ -43,6 +50,7 @@ import type {
   Station,
   StationFilters,
   UserProfile,
+  SupportTicket,
   UpdateProfileInput,
   VehicleCreateInput,
   VehicleListFilters,
@@ -213,15 +221,107 @@ class RestStationsApi implements StationsApi {
     return this.client.request<Station>(`/v1/stations/${stationId}`);
   }
 
-  createReservation(stationId: string, connectorId: string): Promise<Reservation> {
+}
+
+class RestReservationsApi implements ReservationsApi {
+  constructor(private readonly client: RestClient) {}
+
+  create(input: CreateReservationInput): Promise<Reservation> {
+    const { idempotencyKey, ...body } = input;
     return this.client.request<Reservation>('/v1/reservations', {
+      body: JSON.stringify(body),
+      headers: { 'Idempotency-Key': idempotencyKey },
       method: 'POST',
-      body: JSON.stringify({ stationId, connectorId }),
     });
   }
 
-  listReservations(): Promise<Reservation[]> {
+  list(): Promise<Reservation[]> {
     return this.client.request<Reservation[]>('/v1/reservations');
+  }
+
+  cancel(
+    reservationId: string,
+    version: number,
+    idempotencyKey: string,
+    reason?: string,
+  ): Promise<Reservation> {
+    return this.client.request<Reservation>(`/v1/reservations/${reservationId}/cancel`, {
+      body: JSON.stringify({ reason, version }),
+      headers: { 'Idempotency-Key': idempotencyKey },
+      method: 'POST',
+    });
+  }
+}
+
+class RestNotificationsApi implements NotificationsApi {
+  constructor(private readonly client: RestClient) {}
+
+  list(unreadOnly = false): Promise<AppNotification[]> {
+    return this.client.request<AppNotification[]>(
+      `/v1/notifications?unreadOnly=${String(unreadOnly)}`,
+    );
+  }
+
+  async unreadCount(): Promise<number> {
+    const response = await this.client.request<{ count: number }>(
+      '/v1/notifications/unread-count',
+    );
+    return response.count;
+  }
+
+  async markRead(notificationId: string): Promise<void> {
+    await this.client.request(`/v1/notifications/${notificationId}/read`, { method: 'POST' });
+  }
+
+  async markAllRead(): Promise<void> {
+    await this.client.request('/v1/notifications/read-all', { method: 'POST' });
+  }
+
+  preferences(): Promise<NotificationPreference[]> {
+    return this.client.request<NotificationPreference[]>('/v1/notifications/preferences');
+  }
+
+  updatePreference(
+    eventType: string,
+    input: Omit<NotificationPreference, 'eventType'>,
+  ): Promise<NotificationPreference> {
+    return this.client.request<NotificationPreference>(
+      `/v1/notifications/preferences/${encodeURIComponent(eventType)}`,
+      { body: JSON.stringify(input), method: 'PATCH' },
+    );
+  }
+}
+
+class RestSupportApi implements SupportApi {
+  constructor(private readonly client: RestClient) {}
+
+  create(input: CreateSupportTicketInput): Promise<SupportTicket> {
+    return this.client.request<SupportTicket>('/v1/support/tickets', {
+      body: JSON.stringify(input),
+      method: 'POST',
+    });
+  }
+
+  list(): Promise<SupportTicket[]> {
+    return this.client.request<SupportTicket[]>('/v1/support/tickets');
+  }
+
+  get(ticketId: string): Promise<SupportTicket> {
+    return this.client.request<SupportTicket>(`/v1/support/tickets/${ticketId}`);
+  }
+
+  addMessage(ticketId: string, body: string): Promise<SupportTicket> {
+    return this.client.request<SupportTicket>(`/v1/support/tickets/${ticketId}/messages`, {
+      body: JSON.stringify({ body }),
+      method: 'POST',
+    });
+  }
+
+  close(ticketId: string, version: number): Promise<SupportTicket> {
+    return this.client.request<SupportTicket>(`/v1/support/tickets/${ticketId}/close`, {
+      body: JSON.stringify({ version }),
+      method: 'POST',
+    });
   }
 }
 
@@ -249,6 +349,7 @@ class RestChargingApi implements ChargingApi {
       body: JSON.stringify({
         connectorId: input.validatedConnector.connector.id,
         paymentMethodId: input.paymentMethodId,
+        reservationId: input.reservationId,
         vehicleId: input.vehicleId,
       }),
     });
@@ -574,5 +675,8 @@ export function createRestApiClients(baseUrl: string): ApiClients {
     vehicles: new RestVehiclesApi(client),
     payments: new RestPaymentsApi(client),
     routePlanner: new RestRoutePlannerProvider(client),
+    reservations: new RestReservationsApi(client),
+    notifications: new RestNotificationsApi(client),
+    support: new RestSupportApi(client),
   };
 }
