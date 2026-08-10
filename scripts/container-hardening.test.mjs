@@ -10,12 +10,13 @@ const [dockerfile, adminDockerfile, compose, dockerignore] = await Promise.all([
 ]);
 
 test('runtime images are immutable, multi-stage and non-root', () => {
-  assert.match(dockerfile, /node:22\.13\.1-bookworm-slim@sha256:[a-f0-9]{64}/);
+  assert.match(dockerfile, /node:22\.\d+\.\d+-bookworm-slim@sha256:[a-f0-9]{64}/);
   assert.match(dockerfile, /FROM \$\{NODE_IMAGE\} AS runtime/);
   assert.match(dockerfile, /FROM runtime AS simulator/);
   assert.match(dockerfile, /FROM runtime AS backend/);
   assert.match(dockerfile, /USER node/g);
   assert.match(dockerfile, /deploy --prod --legacy/);
+  assert.match(dockerfile, /rm -rf \/usr\/local\/lib\/node_modules\/npm/);
   assert.match(adminDockerfile, /nginx-unprivileged:1\.27-alpine@sha256:[a-f0-9]{64}/);
   assert.match(adminDockerfile, /USER 101:101/);
 });

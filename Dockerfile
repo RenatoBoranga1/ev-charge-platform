@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_IMAGE=node:22.13.1-bookworm-slim@sha256:83fdfa2a4de32d7f8d79829ea259bd6a4821f8b2d123204ac467fbe3966450fc
+ARG NODE_IMAGE=node:22.23.2-bookworm-slim@sha256:d649c27dae7ba0137b3cef5dd75baa422c08dc3d9e3fc0c23dfb172dc3cc6436
 
 FROM ${NODE_IMAGE} AS build
 
@@ -65,7 +65,8 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install --yes --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/* \
-  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack
 
 FROM runtime AS simulator
 
