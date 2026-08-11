@@ -14,10 +14,13 @@ type DuplicateConnectionPolicy = 'replace' | 'reject';
 export type PaymentsMode = 'disabled' | 'mock' | 'sandbox' | 'production';
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 export type EventBusDriver = 'in-memory' | 'redis-streams';
+export type AiProviderMode = 'disabled' | 'mock';
 
 type EnvironmentSource = Readonly<Record<string, string | undefined>>;
 
 export interface Environment {
+  aiProvider: AiProviderMode;
+  aiTimeoutMs: number;
   appVersion: string;
   backendInternalUrl: string;
   backupEnabled: boolean;
@@ -274,6 +277,15 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
   );
   const production = nodeEnv === 'production';
   const deployed = nodeEnv === 'staging' || production;
+  const aiProvider = oneOf<AiProviderMode>(
+    source.AI_PROVIDER,
+    deployed ? 'disabled' : 'mock',
+    ['disabled', 'mock'],
+    'AI_PROVIDER',
+  );
+  if (deployed && aiProvider === 'mock') {
+    throw new Error('AI_PROVIDER=mock is restricted to development and test.');
+  }
   const metricsEnabled = booleanValue(
     source.METRICS_ENABLED,
     nodeEnv !== 'test',
@@ -485,6 +497,8 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     throw new Error('OCPP_OWNERSHIP_LEASE_MS must be at least twice OCPP_OWNERSHIP_HEARTBEAT_MS.');
   }
   return {
+    aiProvider,
+    aiTimeoutMs: positiveInteger(source.AI_TIMEOUT_MS, 3_000, 'AI_TIMEOUT_MS'),
     appVersion: source.APP_VERSION ?? '0.1.0-dev',
     backendInternalUrl: requiredUrl(
       source.BACKEND_INTERNAL_URL,

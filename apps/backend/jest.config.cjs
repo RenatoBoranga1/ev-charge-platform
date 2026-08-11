@@ -23,6 +23,7 @@ module.exports = {
     'src/admin/access/csrf-token.ts',
     'src/charging-history/history-cursor.ts',
     'src/config/**/*.ts',
+    'src/smart-features/domain/*.ts',
     'src/distributed/charge-point-ownership.service.ts',
     'src/distributed/distributed-lock.service.ts',
     'src/distributed/distributed-rate-limiter.service.ts',

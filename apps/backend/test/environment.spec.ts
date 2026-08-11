@@ -170,6 +170,9 @@ describe('loadEnvironment', () => {
   });
 
   it('rejects mock providers, demo data and anonymous OCPP in production', () => {
+    expect(() => loadEnvironment({ ...productionEnvironment(), AI_PROVIDER: 'mock' })).toThrow(
+      'AI_PROVIDER=mock is restricted',
+    );
     expect(() => loadEnvironment({ ...productionEnvironment(), PAYMENTS_MODE: 'mock' })).toThrow(
       'Production must keep payments disabled',
     );
@@ -178,6 +181,17 @@ describe('loadEnvironment', () => {
     );
     expect(() => loadEnvironment({ ...productionEnvironment(), OCPP_AUTH_MODE: 'none' })).toThrow(
       'OCPP_AUTH_MODE=basic is required',
+    );
+  });
+
+  it('keeps external AI optional and bounded', () => {
+    expect(loadEnvironment({ NODE_ENV: 'test' })).toMatchObject({
+      aiProvider: 'mock',
+      aiTimeoutMs: 3000,
+    });
+    expect(loadEnvironment(productionEnvironment()).aiProvider).toBe('disabled');
+    expect(() => loadEnvironment({ AI_PROVIDER: 'external' })).toThrow(
+      'AI_PROVIDER has an unsupported value.',
     );
   });
 

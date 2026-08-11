@@ -118,6 +118,13 @@ export default function StationsScreen() {
     placeholderData: (previous) => previous,
     staleTime: 30_000,
   });
+  const recommendationsQuery = useQuery({
+    queryKey: ['smart', 'recommendations', filters, origin.latitude, origin.longitude],
+    queryFn: () => api.smart.recommendations(filters, origin),
+    retry: 1,
+    staleTime: 60_000,
+  });
+  const topRecommendation = recommendationsQuery.data?.recommendations[0];
 
   const stations = useMemo(
     () =>
@@ -335,6 +342,52 @@ export default function StationsScreen() {
           onPress={() => setSortVisible(true)}
         />
       </ScrollView>
+
+      {recommendationsQuery.isPending ? (
+        <View
+          accessibilityLabel="Calculando recomendação inteligente"
+          style={[styles.smartRecommendation, { backgroundColor: colors.primaryContainer, borderColor: colors.outlineVariant }]}
+        >
+          <Ionicons name="sparkles" color={colors.primary} size={22} />
+          <Text style={[typeScale.bodyMedium, { color: colors.onPrimaryContainer }]}>Calculando melhor opção…</Text>
+        </View>
+      ) : null}
+
+      {recommendationsQuery.isError ? (
+        <Pressable
+          accessibilityLabel="Não foi possível calcular a recomendação. Tentar novamente"
+          accessibilityRole="button"
+          onPress={() => void recommendationsQuery.refetch()}
+          style={[styles.smartRecommendation, { backgroundColor: colors.surface, borderColor: colors.danger }]}
+        >
+          <Ionicons name="refresh" color={colors.danger} size={22} />
+          <Text style={[typeScale.bodyMedium, { color: colors.danger }]}>Recomendação indisponível. Toque para tentar novamente.</Text>
+        </Pressable>
+      ) : null}
+
+      {topRecommendation ? (
+        <Pressable
+          accessibilityLabel={`Recomendação inteligente: ${topRecommendation.station.name}. Pontuação ${topRecommendation.score}. ${topRecommendation.explanation.join('. ')}`}
+          accessibilityRole="button"
+          onPress={() => openDetails(topRecommendation.station)}
+          style={[
+            styles.smartRecommendation,
+            { backgroundColor: colors.primaryContainer, borderColor: colors.outlineVariant },
+          ]}
+        >
+          <Ionicons name="sparkles" color={colors.primary} size={22} />
+          <View style={styles.smartRecommendationCopy}>
+            <Text style={[typeScale.labelLarge, { color: colors.onPrimaryContainer }]}>Recomendado para você</Text>
+            <Text numberOfLines={1} style={[typeScale.bodyMedium, { color: colors.onPrimaryContainer }]}>
+              {topRecommendation.station.name} · {topRecommendation.score} pontos
+            </Text>
+            <Text numberOfLines={1} style={[typeScale.bodySmall, { color: colors.onPrimaryContainer }]}>
+              {topRecommendation.explanation.slice(0, 2).join(' · ')}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" color={colors.primary} size={20} />
+        </Pressable>
+      ) : null}
 
       <View style={styles.viewSwitch}>
         <Chip
@@ -629,6 +682,17 @@ const styles = StyleSheet.create({
   badge: { position: 'absolute', top: -7, right: -7 },
   quickFiltersScroll: { flexGrow: 0, maxHeight: 62 },
   quickFilters: { gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  smartRecommendation: {
+    alignItems: 'center',
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 10,
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 12,
+  },
+  smartRecommendationCopy: { flex: 1, gap: 2 },
   viewSwitch: {
     minHeight: 50,
     flexDirection: 'row',

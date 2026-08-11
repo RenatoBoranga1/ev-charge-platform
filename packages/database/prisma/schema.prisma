@@ -396,6 +396,8 @@ model Tenant {
   notificationTemplates   NotificationTemplate[]
   supportTickets          SupportTicket[]
   supportMessages         SupportMessage[]
+  smartRecommendationEvents SmartRecommendationEvent[]
+  smartPredictionSnapshots SmartPredictionSnapshot[]
 
   version Int @default(1)
 
@@ -448,6 +450,8 @@ model User {
   supportTicketsRequested    SupportTicket[]          @relation("SupportTicketRequester")
   supportTicketsAssigned     SupportTicket[]          @relation("SupportTicketAssignee")
   supportMessagesAuthored    SupportMessage[]         @relation("SupportMessageAuthor")
+  smartRecommendationEvents SmartRecommendationEvent[]
+  smartPredictionSnapshots  SmartPredictionSnapshot[]
   isBlocked                  Boolean                  @default(false) @map("is_blocked")
   blockedAt                  DateTime?                @map("blocked_at")
   blockedReason              String?                  @map("blocked_reason")
@@ -504,6 +508,8 @@ model Vehicle {
   isDefault                     Boolean           @default(false) @map("is_default")
   chargingSessions              ChargingSession[]
   reservations                  Reservation[]
+  smartRecommendationEvents    SmartRecommendationEvent[]
+  smartPredictionSnapshots     SmartPredictionSnapshot[]
   createdAt                     DateTime          @default(now()) @map("created_at")
   updatedAt                     DateTime          @updatedAt @map("updated_at")
   deletedAt                     DateTime?         @map("deleted_at")
@@ -558,6 +564,8 @@ model Station {
   chargingSessions ChargingSession[]
   remoteCommands   RemoteCommand[]
   supportTickets   SupportTicket[]
+  selectedRecommendationEvents SmartRecommendationEvent[] @relation("SelectedRecommendationStation")
+  smartPredictionSnapshots     SmartPredictionSnapshot[]
   createdAt        DateTime                               @default(now()) @map("created_at")
   updatedAt        DateTime                               @updatedAt @map("updated_at")
   deletedAt        DateTime?                              @map("deleted_at")
@@ -634,6 +642,7 @@ model Connector {
   chargingSessions   ChargingSession[]
   ocppTransactions   OcppTransaction[]
   remoteCommands     RemoteCommand[]
+  smartPredictionSnapshots SmartPredictionSnapshot[]
   createdAt          DateTime          @default(now()) @map("created_at")
   updatedAt          DateTime          @updatedAt @map("updated_at")
   deletedAt          DateTime?         @map("deleted_at")
@@ -889,6 +898,7 @@ model ChargingSession {
   reservationId      String?               @unique @map("reservation_id") @db.Uuid
   reservation        Reservation?          @relation(fields: [reservationId], references: [id], onDelete: SetNull)
   supportTickets     SupportTicket[]
+  smartPredictionSnapshot SmartPredictionSnapshot?
   createdAt          DateTime              @default(now()) @map("created_at")
   updatedAt          DateTime              @updatedAt @map("updated_at")
   deletedAt          DateTime?             @map("deleted_at")
@@ -964,6 +974,75 @@ model MeterValue {
   @@unique([chargingSessionId, sampledAt])
   @@index([chargingSessionId, sampledAt])
   @@map("meter_values")
+}
+
+model SmartRecommendationEvent {
+  id                String    @id @default(uuid()) @db.Uuid
+  tenantId          String    @map("tenant_id") @db.Uuid
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId            String    @map("user_id") @db.Uuid
+  user              User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  vehicleId         String?   @map("vehicle_id") @db.Uuid
+  vehicle           Vehicle?  @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  selectedStationId String?   @map("selected_station_id") @db.Uuid
+  selectedStation   Station?  @relation("SelectedRecommendationStation", fields: [selectedStationId], references: [id], onDelete: SetNull)
+  rankingVersion    String    @map("ranking_version") @db.VarChar(32)
+  candidateCount    Int       @map("candidate_count")
+  fallbackUsed      Boolean   @default(false) @map("fallback_used")
+  latencyMs         Int       @map("latency_ms")
+  recommendations   Json
+  feedbackType      String?   @map("feedback_type") @db.VarChar(32)
+  feedbackAt        DateTime? @map("feedback_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([feedbackType, createdAt])
+  @@map("smart_recommendation_events")
+}
+
+model SmartPredictionSnapshot {
+  id                      String           @id @default(uuid()) @db.Uuid
+  tenantId                String           @map("tenant_id") @db.Uuid
+  tenant                  Tenant           @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId                  String           @map("user_id") @db.Uuid
+  user                    User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  chargingSessionId       String?          @unique @map("charging_session_id") @db.Uuid
+  chargingSession         ChargingSession? @relation(fields: [chargingSessionId], references: [id], onDelete: SetNull)
+  vehicleId               String           @map("vehicle_id") @db.Uuid
+  vehicle                 Vehicle          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  stationId               String           @map("station_id") @db.Uuid
+  station                 Station          @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  connectorId             String           @map("connector_id") @db.Uuid
+  connector               Connector        @relation(fields: [connectorId], references: [id], onDelete: Restrict)
+  initialSoc              Int               @map("initial_soc")
+  targetSoc               Int               @map("target_soc")
+  predictedEnergyKwh      Decimal           @map("predicted_energy_kwh") @db.Decimal(12, 3)
+  expectedDurationSeconds Int               @map("expected_duration_seconds")
+  minimumDurationSeconds  Int               @map("minimum_duration_seconds")
+  maximumDurationSeconds  Int               @map("maximum_duration_seconds")
+  expectedCost            Decimal           @map("expected_cost") @db.Decimal(12, 2)
+  minimumCost             Decimal           @map("minimum_cost") @db.Decimal(12, 2)
+  maximumCost             Decimal           @map("maximum_cost") @db.Decimal(12, 2)
+  addedRangeKm            Decimal?          @map("added_range_km") @db.Decimal(10, 2)
+  confidence              String            @db.VarChar(16)
+  basis                   Json
+  actualDurationSeconds   Int?              @map("actual_duration_seconds")
+  actualEnergyKwh         Decimal?          @map("actual_energy_kwh") @db.Decimal(12, 3)
+  actualCost              Decimal?          @map("actual_cost") @db.Decimal(12, 2)
+  durationErrorSeconds    Int?              @map("duration_error_seconds")
+  costError               Decimal?          @map("cost_error") @db.Decimal(12, 2)
+  reconciledAt            DateTime?         @map("reconciled_at")
+  createdAt               DateTime          @default(now()) @map("created_at")
+  updatedAt               DateTime          @updatedAt @map("updated_at")
+  deletedAt               DateTime?         @map("deleted_at")
+  version                 Int               @default(1)
+
+  @@index([tenantId, createdAt])
+  @@index([userId, createdAt])
+  @@index([stationId, createdAt])
+  @@map("smart_prediction_snapshots")
 }
 
 model LedgerAccount {

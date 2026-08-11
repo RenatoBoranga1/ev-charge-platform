@@ -10,6 +10,7 @@ import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DriversPage } from '../features/drivers/DriversPage';
 import { OperatorsPage } from '../features/operators/OperatorsPage';
 import { OperationsPage } from '../features/operations/OperationsPage';
+import { SmartInsightsPage } from '../features/smart/SmartInsightsPage';
 import { NotificationDeliveriesPage } from '../features/notifications/NotificationDeliveriesPage';
 import { ReservationsPage } from '../features/reservations/ReservationsPage';
 import { SupportPage } from '../features/support/SupportPage';
@@ -101,6 +102,14 @@ export function App() {
                 path="operations"
               />
               <Route element={<AuditPage />} path="audit" />
+              <Route
+                element={
+                  <ProtectedRoute permission="smart_features.read">
+                    <SmartInsightsPage />
+                  </ProtectedRoute>
+                }
+                path="smart-insights"
+              />
             </Route>
             <Route element={<Navigate replace to="/admin" />} path="*" />
           </Routes>

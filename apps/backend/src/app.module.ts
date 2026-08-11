@@ -34,6 +34,7 @@ import {
 import { ReservationsModule } from './reservations/reservations.module';
 import { StationsModule } from './stations/stations.module';
 import { SupportModule } from './support/support.module';
+import { SmartFeaturesModule } from './smart-features/smart-features.module';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
@@ -71,6 +72,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ChargingModule,
     PaymentsModule,
     SupportModule,
+    SmartFeaturesModule,
     HealthModule,
   ],
   providers: [

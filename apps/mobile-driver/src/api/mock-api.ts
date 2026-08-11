@@ -12,6 +12,10 @@ import type {
   RoutePlannerProvider,
   StartChargingInput,
   StationsApi,
+  SmartApi,
+  SmartPrediction,
+  SmartPreferences,
+  SmartRecommendationsResponse,
   ReservationsApi,
   SupportApi,
   CreateReservationInput,
@@ -1211,6 +1215,111 @@ export class MockPaymentsApi implements PaymentsApi {
   }
 }
 
+class MockSmartApi implements SmartApi {
+  private preferencesState: SmartPreferences = {
+    evidence: 'Histórico local de demonstração.',
+    explicit: { preferredStationIds: [mockStations[0]!.id], typicalTargetSoc: 80 },
+    inferred: { preferredStationIds: [mockStations[0]!.id] },
+    personalizationEnabled: true,
+    recordVersion: 1,
+  };
+
+  async recommendations(
+    filters: StationFilters,
+    _location: { latitude: number; longitude: number },
+    _vehicleId?: string,
+  ): Promise<SmartRecommendationsResponse> {
+    await wait();
+    const stations = filterStations(mockStations, filters);
+    return {
+      eventId: '00000000-0000-4000-8000-000000000091',
+      fallbackUsed: stations.every((station) => station.availableConnectors === 0),
+      rankingVersion: 'rules-v1',
+      recommendations: stations.slice(0, 3).map((station, index) => ({
+        availableConnectors: station.availableConnectors,
+        effectivePowerKw: station.maximumPowerKw,
+        explanation: [
+          `${station.availableConnectors} conector(es) disponível(is)`,
+          `${station.distanceKm.toFixed(1)} km de distância`,
+          `R$ ${station.pricePerKwh.toFixed(2)}/kWh`,
+        ],
+        score: Math.max(50, 94 - index * 8),
+        station,
+      })),
+    };
+  }
+
+  async feedback(): Promise<void> {
+    await wait(80);
+  }
+
+  async createPrediction(input: Parameters<SmartApi['createPrediction']>[0]): Promise<SmartPrediction> {
+    await wait();
+    return {
+      addedRangeKm: 180,
+      basis: {
+        assumptions: ['Potência limitada pelo menor valor entre veículo e conector'],
+        effectivePowerKw: 42.5,
+        energyKwh: 30,
+      },
+      confidence: input.chargingSessionId ? 'HIGH' : 'LOW',
+      expectedCost: 65.7,
+      expectedDurationSeconds: 2542,
+      id: '00000000-0000-4000-8000-000000000092',
+      maximumCost: 77.2,
+      maximumDurationSeconds: 3432,
+      minimumCost: 54.2,
+      minimumDurationSeconds: 1652,
+      predictedEnergyKwh: 30,
+    };
+  }
+
+  sessionPrediction(_sessionId: string): Promise<SmartPrediction> {
+    const vehicle = vehicleState.find((item) => item.isDefault) ?? vehicleState[0]!;
+    return this.createPrediction({
+      chargingSessionId: _sessionId,
+      connectorId: mockStations[0]!.connectors[0]!.id,
+      initialSoc: 30,
+      targetSoc: 80,
+      vehicleId: vehicle.id,
+    });
+  }
+
+  async preferences(): Promise<SmartPreferences> {
+    await wait(80);
+    return this.preferencesState;
+  }
+
+  async updatePreferences(
+    input: Parameters<SmartApi['updatePreferences']>[0],
+  ): Promise<SmartPreferences> {
+    await wait(80);
+    if (input.recordVersion !== this.preferencesState.recordVersion) {
+      throw new Error('Preferências foram alteradas em outro dispositivo.');
+    }
+    const { personalizationEnabled, recordVersion: _version, ...explicit } = input;
+    this.preferencesState = {
+      ...this.preferencesState,
+      explicit: { ...this.preferencesState.explicit, ...explicit },
+      personalizationEnabled: personalizationEnabled ?? this.preferencesState.personalizationEnabled,
+      recordVersion: this.preferencesState.recordVersion + 1,
+    };
+    return this.preferencesState;
+  }
+
+  async assistant(message: string): ReturnType<SmartApi['assistant']> {
+    await wait();
+    return {
+      data: null,
+      intent: /esta|posto/i.test(message) ? 'recommendations' : 'unsupported',
+      message: /esta|posto/i.test(message)
+        ? 'Comparei as estações usando distância, disponibilidade, preço e potência.'
+        : 'Posso ajudar com estações, veículos e sessões de recarga.',
+      source: 'allowlisted-tools',
+    };
+  }
+}
+
 export class MockRoutePlannerProvider implements RoutePlannerProvider {
   async calculateRoute(input: RoutePlannerInput): Promise<RoutePlannerResult> {
     await wait(450);
@@ -1255,5 +1364,6 @@ export function createMockApiClients(): ApiClients {
     reservations: new MockReservationsApi(),
     notifications: new MockNotificationsApi(),
     support: new MockSupportApi(),
+    smart: new MockSmartApi(),
   };
 }

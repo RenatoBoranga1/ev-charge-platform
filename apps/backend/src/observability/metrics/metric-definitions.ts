@@ -21,6 +21,11 @@ const histogram = (help: string, labels: readonly string[] = []): MetricDefiniti
 });
 
 export const metricDefinitions = {
+  ai_provider_calls_total: counter('AI provider calls.', ['provider', 'result']),
+  ai_provider_cost_minor_total: counter('AI provider cost in minor currency units.', ['provider']),
+  ai_provider_duration_seconds: histogram('AI provider call duration.', ['provider', 'result']),
+  ai_provider_timeouts_total: counter('AI provider timeouts.', ['provider']),
+  ai_provider_tokens_total: counter('AI provider token usage.', ['provider', 'direction']),
   admin_authorization_denied_total: counter('Administrative authorization denials.'),
   admin_commands_total: counter('Administrative commands.', ['command', 'result']),
   admin_logins_total: counter('Administrative login attempts.', ['result']),
@@ -85,6 +90,12 @@ export const metricDefinitions = {
   retention_records_matched_total: counter('Records matched by retention category.', ['category', 'mode']),
   retention_runs_total: counter('Database retention run outcomes.', ['mode', 'result']),
   refunds_total: counter('Refund attempts.', ['result']),
+  smart_candidates_evaluated_total: counter('Station candidates evaluated by smart ranking.'),
+  smart_prediction_error_seconds: histogram('Absolute charging duration prediction error.'),
+  smart_predictions_total: counter('Smart charging predictions.', ['confidence']),
+  smart_ranking_duration_seconds: histogram('Smart station ranking duration.'),
+  smart_recommendation_fallbacks_total: counter('Smart recommendation fallbacks.', ['reason']),
+  smart_recommendations_total: counter('Smart recommendation outcomes.', ['result']),
   wallet_reservation_failures_total: counter('Wallet reservation failures.', ['reason']),
 } as const satisfies Record<string, MetricDefinition>;
 

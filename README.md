@@ -293,7 +293,42 @@ oferece agendamento, cancelamento, historico, leitura de notificacoes e abertura
 decisoes e limites estao em
 `docs/architecture/adr-016-reservations-notifications-support.md`.
 
-## Limitacoes atuais
+## Recursos inteligentes
+
+A Fase 9 adiciona um vertical slice determinístico e explicável, sem dependência de IA externa:
+
+- ranking `rules-v1` com filtros de tenant, compatibilidade e disponibilidade antes da pontuação;
+- score de distância, disponibilidade, preço, potência efetiva, fila e preferência, acompanhado dos componentes e de explicações legíveis;
+- previsão de energia, duração, custo e autonomia com limites físicos, intervalos e confiança;
+- preferências explícitas separadas das inferências, com opt-out de personalização;
+- assistente restrito a ferramentas de domínio permitidas, sem SQL, Prisma, pagamentos, OCPP ou acesso a segredos;
+- `AiProvider` configurável como `mock` apenas local/teste ou `disabled`; nenhum SDK ou segredo externo é necessário;
+- painel administrativo agregado em `/admin/smart-insights`, sem prompts, localização ou identificação do motorista.
+
+APIs principais:
+
+    GET   /v1/smart/recommendations
+    POST  /v1/smart/recommendations/:id/feedback
+    POST  /v1/smart/predictions
+    GET   /v1/smart/predictions/sessions/:id
+    GET   /v1/smart/preferences
+    PATCH /v1/smart/preferences
+    POST  /v1/smart/assistant/messages
+    GET   /v1/admin/smart-insights
+
+Validação funcional local:
+
+    pnpm e2e:phase9
+
+As decisões, pesos, limites e controles de privacidade estão no
+`docs/architecture/adr-017-deterministic-smart-features.md`.
+
+## Limitacoes da Fase 9
+
+- O ranking é heurístico e versionado; não existe modelo de machine learning treinado nesta fase.
+- Disponibilidade, duração e custo são estimativas, não garantias. A interface sempre expõe faixa e confiança.
+- O provedor externo de IA permanece desabilitado até avaliação de segurança, privacidade, custo e qualidade.
+- O job automático de retenção ainda não remove avaliações e snapshots inteligentes; produção deve manter o módulo desabilitado até a aprovação e implementação dessa política.
 
 - Push possui contrato, preferencia e fila persistida, mas ainda nao possui adaptador de provedor.
 - Email da Fase 8 foi validado apenas com SMTP local/Mailpit; producao exige provedor, dominio e

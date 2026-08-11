@@ -57,6 +57,7 @@ export const adminPermissions = [
   'operations.outbox.read',
   'operations.outbox.retry',
   'operations.outbox.discard',
+  'smart_features.read',
 ] as const;
 
 export type AdminPermission = (typeof adminPermissions)[number];
@@ -74,6 +75,7 @@ const readOnlyPermissions: AdminPermission[] = [
   'drivers.read',
   'payments.read',
   'reports.read',
+  'smart_features.read',
 ];
 
 export const permissionsByRole: Record<AdminRole, readonly AdminPermission[]> = {

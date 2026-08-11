@@ -54,6 +54,19 @@ export default function ActiveChargeScreen() {
     retry: 2,
   });
   const vehicle = vehicles.data?.find((item) => item.id === activeSession?.vehicleId);
+  const prediction = useQuery({
+    enabled: Boolean(activeSession && vehicle),
+    queryKey: ['smart', 'prediction', activeSessionId, vehicle?.id],
+    queryFn: () => api.smart.createPrediction({
+      chargingSessionId: activeSession!.id,
+      connectorId: activeSession!.connectorId,
+      initialSoc: Math.min(79, Math.max(0, Math.round(activeSession!.estimatedBatteryPercent ?? 30))),
+      targetSoc: 80,
+      vehicleId: vehicle!.id,
+    }),
+    retry: 1,
+    staleTime: 60_000,
+  });
   const stopMutation = useMutation({
     mutationFn: () => {
       if (!activeSession) throw new Error('Sessão ativa não encontrada.');
@@ -221,6 +234,36 @@ export default function ActiveChargeScreen() {
               )
           }
         />
+      ) : null}
+
+      {prediction.isFetching ? (
+        <AppCard accessibilityLabel="Calculando previsão inteligente">
+          <Text style={{ color: colors.textMuted }}>Calculando duração e custo estimados…</Text>
+        </AppCard>
+      ) : null}
+
+      {prediction.isError ? (
+        <AppCard accessibilityLabel="Não foi possível calcular a previsão inteligente">
+          <Text accessibilityRole="alert" style={{ color: colors.danger }}>
+            Não foi possível calcular a previsão agora.
+          </Text>
+          <AppButton label="Tentar previsão novamente" variant="outline" onPress={() => void prediction.refetch()} />
+        </AppCard>
+      ) : null}
+
+      {prediction.data ? (
+        <AppCard accessibilityLabel={`Previsão da recarga. Cerca de ${formatDuration(prediction.data.expectedDurationSeconds)}. Custo estimado entre ${formatCurrency(prediction.data.minimumCost)} e ${formatCurrency(prediction.data.maximumCost)}.`}>
+          <View style={styles.predictionTitle}>
+            <Ionicons name="sparkles" color={colors.primary} size={20} />
+            <Text style={[styles.flowTitle, { color: colors.text }]}>Previsão inteligente</Text>
+          </View>
+          <Text style={{ color: colors.text }}>
+            Cerca de {formatDuration(prediction.data.expectedDurationSeconds)} · {formatCurrency(prediction.data.expectedCost)}
+          </Text>
+          <Text style={{ color: colors.textMuted }}>
+            Faixa de {formatCurrency(prediction.data.minimumCost)} a {formatCurrency(prediction.data.maximumCost)} · confiança {prediction.data.confidence.toLowerCase()}
+          </Text>
+        </AppCard>
       ) : null}
 
       <ChargingProgress
@@ -418,6 +461,7 @@ const styles = StyleSheet.create({
   impactTitle: { fontSize: 15, fontWeight: '800' },
   impactValue: { fontSize: 20, fontWeight: '900', marginTop: 7 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  predictionTitle: { alignItems: 'center', flexDirection: 'row', gap: 8, marginBottom: 8 },
   offline: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
   secondaryAction: { flex: 1 },
   secondaryActions: { flexDirection: 'row', gap: 10 },
