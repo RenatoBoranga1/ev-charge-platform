@@ -188,6 +188,7 @@ export const mockPaymentMethods: PaymentMethod[] = [
 
 export const mockProfile: UserProfile = {
   id: ids.user,
+  tenantId: '20202020-2020-4020-8020-202020202020',
   name: 'Marina Souza',
   email: 'marina.souza@example.com',
   totalEnergyKwh: 86.42,

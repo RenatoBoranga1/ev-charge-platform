@@ -7,7 +7,7 @@ import { environment } from '../src/config/environment';
 
 function createContext(authorization?: string): {
   context: ExecutionContext;
-  request: { header: jest.Mock; user?: unknown };
+  request: { header: jest.Mock; tenantContext?: unknown; user?: unknown };
 } {
   const request = {
     header: jest.fn().mockReturnValue(authorization),
@@ -56,6 +56,20 @@ describe('JwtAuthGuard', () => {
     expect(request.user).toEqual(claims);
   });
 
+  it('rejects a valid token from another strict hostname tenant', async () => {
+    getAllAndOverride.mockReturnValue(false);
+    verifyAsync.mockResolvedValue({ sub: 'user', tenantId: 'tenant-b' });
+    const { context, request } = createContext('Bearer token');
+    request.tenantContext = {
+      binding: 'STRICT',
+      slug: 'tenant-a',
+      source: 'CUSTOM_DOMAIN',
+      tenantId: 'tenant-a',
+    };
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
   it('accepts a JWT signed by an unexpired previous key', async () => {
     getAllAndOverride.mockReturnValue(false);
     const originalPrevious = environment.jwtAccessSecrets.previous;
@@ -102,6 +116,7 @@ describe('JwtAuthGuard', () => {
         deletedAt: null,
         id: 'user',
         isBlocked: false,
+        tenant: { deletedAt: null, status: 'ACTIVE' },
         tenantId: 'tenant',
       },
     });

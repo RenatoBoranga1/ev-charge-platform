@@ -13,24 +13,26 @@ import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { ProfileMenuRow } from '@/components/ProfileMenuRow';
 import { Screen } from '@/components/Screen';
 import { Avatar, useFeedback } from '@/design-system';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatCurrency } from '@/utils/format';
 
 export default function ProfileScreen() {
-  const { signOut } = useAuth();
+  const { signOut, user: sessionUser } = useAuth();
   const { colors } = useAppTheme();
   const feedback = useFeedback();
   const queryClient = useQueryClient();
   const [deleteVisible, setDeleteVisible] = useState(false);
+  const profileKey = privateQueryKey(sessionUser, 'profile');
   const profile = useQuery({
-    queryKey: ['profile'],
+    queryKey: profileKey,
     queryFn: () => api.users.getMe(),
   });
   const deletion = useMutation({
     mutationFn: () => api.users.requestDeletion(profile.data?.recordVersion ?? 0),
     onSuccess: async (updated) => {
-      queryClient.setQueryData(['profile'], updated);
-      await queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.setQueryData(profileKey, updated);
+      await queryClient.invalidateQueries({ queryKey: profileKey });
       setDeleteVisible(false);
       feedback.showSnackbar('Solicitação de exclusão registrada.');
     },

@@ -132,6 +132,7 @@ describeDatabase('charging financial authorization and settlement', () => {
           parkingFeeHour: 0,
           pricePerKwh: 2,
         },
+        tenantId: user.tenantId,
         totalAmount: '12.34',
         userId: user.sub,
         vehicleId: vehicle.id,

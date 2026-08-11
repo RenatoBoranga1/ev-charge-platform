@@ -85,10 +85,16 @@ export class PaymentWebhookService {
           existing.processingStatus ===
           PaymentWebhookProcessingStatus.FAILED
         ) {
+          const tenantId = await this.topUps.resolveWebhookTenant(parsed);
+          if (existing.tenantId && existing.tenantId !== tenantId) {
+            await this.requireReview(existing.id, 'Webhook tenant correlation changed.');
+          }
           const claimed = await this.prisma.paymentWebhookEvent.updateMany({
             data: {
+              correlatedAt: existing.correlatedAt ?? new Date(),
               lastError: null,
               processingStatus: PaymentWebhookProcessingStatus.PROCESSING,
+              tenantId,
             },
             where: {
               id: existing.id,
@@ -108,8 +114,18 @@ export class PaymentWebhookService {
       throw error;
     }
 
+    const tenantId = await this.topUps.resolveWebhookTenant(parsed).catch((error) => {
+      return this.requireReview(
+        event.id,
+        error instanceof Error ? error.message : 'Webhook tenant correlation failed.',
+      );
+    });
     await this.prisma.paymentWebhookEvent.update({
-      data: { processingStatus: PaymentWebhookProcessingStatus.PROCESSING },
+      data: {
+        correlatedAt: new Date(),
+        processingStatus: PaymentWebhookProcessingStatus.PROCESSING,
+        tenantId,
+      },
       where: { id: event.id },
     });
     await this.processEvent(event.id, parsed, input.correlationId);
@@ -122,7 +138,14 @@ export class PaymentWebhookService {
     correlationId: string,
   ): Promise<void> {
     try {
-      await this.topUps.applyWebhook(parsed, correlationId);
+      const event = await this.prisma.paymentWebhookEvent.findUniqueOrThrow({
+        select: { tenantId: true },
+        where: { id: eventId },
+      });
+      if (!event.tenantId) {
+        throw new ConflictException('Webhook sem tenant correlacionado.');
+      }
+      await this.topUps.applyWebhook(parsed, correlationId, event.tenantId);
       await this.prisma.paymentWebhookEvent.update({
         data: {
           processedAt: new Date(),
@@ -143,5 +166,19 @@ export class PaymentWebhookService {
       });
       throw error;
     }
+  }
+
+  private async requireReview(eventId: string, reason: string): Promise<never> {
+    await this.prisma.paymentWebhookEvent.update({
+      data: {
+        lastError: reason.slice(0, 500),
+        processingStatus: PaymentWebhookProcessingStatus.REQUIRES_REVIEW,
+      },
+      where: { id: eventId },
+    });
+    throw new ConflictException({
+      code: 'WEBHOOK_TENANT_CORRELATION_FAILED',
+      message: 'Nao foi possivel correlacionar o webhook a um unico tenant.',
+    });
   }
 }

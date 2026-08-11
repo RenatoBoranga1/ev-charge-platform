@@ -26,24 +26,30 @@ interface PreferencesState {
   setDynamicColorSeed: (seed: DynamicColorSeed) => void;
   setHideCableReminder: (value: boolean) => void;
   toggle: (key: ToggleKey) => void;
+  reset: () => void;
 }
+
+const initialPreferences = {
+  themeMode: 'system' as const,
+  dynamicColorSeed: 'solis' as const,
+  hideCableReminder: false,
+  chargingNotifications: true,
+  promotions: false,
+  reservationAlerts: true,
+  favoriteStationAlerts: true,
+  emailReceipts: true,
+  dataSaver: false,
+};
 
 export const usePreferencesStore = create<PreferencesState>()(
   persist(
     (set) => ({
-      themeMode: 'system',
-      dynamicColorSeed: 'solis',
-      hideCableReminder: false,
-      chargingNotifications: true,
-      promotions: false,
-      reservationAlerts: true,
-      favoriteStationAlerts: true,
-      emailReceipts: true,
-      dataSaver: false,
+      ...initialPreferences,
       setThemeMode: (themeMode) => set({ themeMode }),
       setDynamicColorSeed: (dynamicColorSeed) => set({ dynamicColorSeed }),
       setHideCableReminder: (hideCableReminder) => set({ hideCableReminder }),
       toggle: (key) => set((state) => ({ [key]: !state[key] })),
+      reset: () => set(initialPreferences),
     }),
     {
       name: 'solis-preferences',

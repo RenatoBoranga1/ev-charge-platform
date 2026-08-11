@@ -94,6 +94,7 @@ describeDatabase('Dashboard and charging history database integration', () => {
           name: 'Tarifa do snapshot',
           pricePerKwh: 2,
         },
+        tenantId: ids.tenant,
         totalAmount: input.totalAmount,
         userId: input.userId ?? ids.user,
         vehicleId: input.vehicleId ?? ids.vehicle,

@@ -3,6 +3,7 @@ import {
   Controller,
   Headers,
   Post,
+  Req,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 
@@ -12,6 +13,10 @@ import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { RegisterDto } from './dto/register.dto';
 import { Public } from './public.decorator';
+import {
+  requireTenantContext,
+  type TenantAwareRequest,
+} from '../tenancy/tenant-context';
 
 @ApiTags('auth')
 @Controller('v1/auth')
@@ -25,24 +30,32 @@ export class AuthController {
   @Post('register')
   register(
     @Body() input: RegisterDto,
+    @Req() request: TenantAwareRequest,
     @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<AuthSession> {
+    const tenant = requireTenantContext(request);
     return this.idempotency.execute(
-      `auth:register:${input.email.trim().toLowerCase()}`,
+      `tenant:${tenant.tenantId}:auth:register:${input.email.trim().toLowerCase()}`,
       idempotencyKey,
-      () => this.auth.register(input),
+      () => this.auth.register(input, tenant),
     );
   }
 
   @Public()
   @Post('login')
-  login(@Body() input: LoginDto): Promise<AuthSession> {
-    return this.auth.login(input);
+  login(
+    @Body() input: LoginDto,
+    @Req() request: TenantAwareRequest,
+  ): Promise<AuthSession> {
+    return this.auth.login(input, requireTenantContext(request));
   }
 
   @Public()
   @Post('refresh')
-  refresh(@Body() input: RefreshDto): Promise<AuthTokens> {
-    return this.auth.refresh(input.refreshToken);
+  refresh(
+    @Body() input: RefreshDto,
+    @Req() request: TenantAwareRequest,
+  ): Promise<AuthTokens> {
+    return this.auth.refresh(input.refreshToken, requireTenantContext(request));
   }
 }

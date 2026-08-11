@@ -2,28 +2,32 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/AsyncState';
 import { Screen } from '@/components/Screen';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatDateTime } from '@/utils/format';
 
 export default function NotificationsScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const client = useQueryClient();
+  const notificationsKey = privateQueryKey(user, 'notifications');
   const notifications = useQuery({
     queryFn: () => api.notifications.list(),
-    queryKey: ['notifications'],
+    queryKey: notificationsKey,
   });
   const markAll = useMutation({
     mutationFn: () => api.notifications.markAllRead(),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['notifications'] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: notificationsKey }),
   });
   const markRead = useMutation({
     mutationFn: (notificationId: string) => api.notifications.markRead(notificationId),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['notifications'] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: notificationsKey }),
   });
 
   return (

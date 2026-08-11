@@ -35,6 +35,8 @@ import { ReservationsModule } from './reservations/reservations.module';
 import { StationsModule } from './stations/stations.module';
 import { SupportModule } from './support/support.module';
 import { SmartFeaturesModule } from './smart-features/smart-features.module';
+import { TenancyModule } from './tenancy/tenancy.module';
+import { TenantResolutionMiddleware } from './tenancy/tenant-resolution.middleware';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
 
@@ -51,6 +53,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
       }),
     }),
     DatabaseModule,
+    TenancyModule,
     MetricsModule,
     TracingModule,
     RuntimeModule,
@@ -83,7 +86,12 @@ import { VehiclesModule } from './vehicles/vehicles.module';
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
     consumer
-      .apply(CorrelationIdMiddleware, RequestLoggingMiddleware, RuntimeRequestMiddleware)
+      .apply(
+        CorrelationIdMiddleware,
+        TenantResolutionMiddleware,
+        RequestLoggingMiddleware,
+        RuntimeRequestMiddleware,
+      )
       .forRoutes('*');
   }
 }

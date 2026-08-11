@@ -12,6 +12,10 @@ import { PrismaService } from '../database/prisma.service';
 import type { AuthenticatedRequest } from './auth-user';
 import { verifyAccessToken } from './access-token';
 import { publicRouteMetadata } from './public.decorator';
+import {
+  strictTenantMismatch,
+  type TenantAwareRequest,
+} from '../tenancy/tenant-context';
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -28,7 +32,9 @@ export class JwtAuthGuard implements CanActivate {
     ]);
     if (isPublic) return true;
 
-    const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
+    const request = context
+      .switchToHttp()
+      .getRequest<AuthenticatedRequest & TenantAwareRequest>();
     const authorization = request.header('authorization');
     const [scheme, token] = authorization?.split(' ') ?? [];
     if (scheme !== 'Bearer' || !token) {
@@ -37,6 +43,9 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const user = await verifyAccessToken(this.jwt, token);
+      if (strictTenantMismatch(request.tenantContext, user.tenantId)) {
+        throw new UnauthorizedException('Token não pertence ao tenant resolvido.');
+      }
       const active = await this.prisma.user.findFirst({
         select: { id: true },
         where: {
@@ -44,6 +53,7 @@ export class JwtAuthGuard implements CanActivate {
           id: user.sub,
           isBlocked: false,
           tenantId: user.tenantId,
+          tenant: { deletedAt: null, status: 'ACTIVE' },
         },
       });
       if (!active) {

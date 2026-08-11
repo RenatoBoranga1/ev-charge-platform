@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
@@ -10,25 +11,28 @@ import { AppTextField } from '@/components/AppTextField';
 import { EmptyState, ErrorState, LoadingState } from '@/components/AsyncState';
 import { FilterChip } from '@/components/FilterChip';
 import { Screen } from '@/components/Screen';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatDateTime } from '@/utils/format';
 
 const categories = ['CHARGING', 'PAYMENT', 'RESERVATION', 'STATION', 'ACCOUNT', 'OTHER'] as const;
 
 export default function SupportScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const client = useQueryClient();
+  const ticketsKey = privateQueryKey(user, 'support-tickets');
   const [category, setCategory] = useState<(typeof categories)[number]>('CHARGING');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
-  const tickets = useQuery({ queryFn: () => api.support.list(), queryKey: ['support-tickets'] });
+  const tickets = useQuery({ queryFn: () => api.support.list(), queryKey: ticketsKey });
   const create = useMutation({
     mutationFn: () =>
       api.support.create({ category, message: message.trim(), subject: subject.trim() }),
     onSuccess: async () => {
       setMessage('');
       setSubject('');
-      await client.invalidateQueries({ queryKey: ['support-tickets'] });
+      await client.invalidateQueries({ queryKey: ticketsKey });
     },
   });
 

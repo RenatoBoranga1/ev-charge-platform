@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppHeader } from '@/components/AppHeader';
 import { AppCard } from '@/components/AppCard';
 import { ErrorState } from '@/components/AsyncState';
@@ -14,6 +15,7 @@ import { VehicleList } from '@/components/VehicleList';
 import { VehicleSkeleton } from '@/components/VehicleSkeleton';
 import { BottomSheet, FAB, SearchBar } from '@/design-system';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import type { VehicleListFilters, VehicleStatus, VehicleType } from '@/types/domain';
 
@@ -29,6 +31,7 @@ const sortOptions: {
 ];
 
 export function GarageScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const [search, setSearch] = useState('');
   const [type, setType] = useState<VehicleType | undefined>();
@@ -48,7 +51,7 @@ export function GarageScreen() {
     [debouncedSearch, sort, status, type],
   );
   const query = useQuery({
-    queryKey: ['vehicles', filters],
+    queryKey: privateQueryKey(user, 'vehicles', filters),
     queryFn: () => api.vehicles.list(filters),
   });
   const openVehicle = useCallback((vehicleId: string) => {

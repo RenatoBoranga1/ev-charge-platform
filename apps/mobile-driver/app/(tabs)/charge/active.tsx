@@ -15,6 +15,7 @@ import { ChargingProgress } from '@/components/ChargingProgress';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { Screen } from '@/components/Screen';
 import { invalidateChargingHistory } from '@/history/query-keys';
+import { privateQueryKey } from '@/query/private-query-key';
 import { chargingRealtimeClient } from '@/realtime';
 import type { ChargingConnectionState } from '@/realtime/ChargingRealtimeClient';
 import { useChargingStore } from '@/stores/charging-store';
@@ -37,18 +38,18 @@ export default function ActiveChargeScreen() {
   const [realtimeError, setRealtimeError] = useState<string | null>(null);
   const [powerSamples, setPowerSamples] = useState<number[]>([]);
   const vehicles = useQuery({
-    queryKey: ['vehicles'],
+    queryKey: privateQueryKey(user, 'vehicles'),
     queryFn: () => api.vehicles.list(),
   });
   const recovery = useQuery({
     enabled: !activeSession,
-    queryKey: ['charging-session', 'active'],
+    queryKey: privateQueryKey(user, 'charging-session', 'active'),
     queryFn: () => api.charging.getActive(),
     retry: 2,
   });
   const metrics = useQuery({
     enabled: Boolean(activeSessionId),
-    queryKey: ['charging-session', activeSessionId, 'metrics'],
+    queryKey: privateQueryKey(user, 'charging-session', activeSessionId, 'metrics'),
     queryFn: () => api.charging.getMetrics(activeSessionId!),
     refetchInterval: 5_000,
     retry: 2,
@@ -56,7 +57,7 @@ export default function ActiveChargeScreen() {
   const vehicle = vehicles.data?.find((item) => item.id === activeSession?.vehicleId);
   const prediction = useQuery({
     enabled: Boolean(activeSession && vehicle),
-    queryKey: ['smart', 'prediction', activeSessionId, vehicle?.id],
+    queryKey: privateQueryKey(user, 'smart-prediction', activeSessionId, vehicle?.id),
     queryFn: () => api.smart.createPrediction({
       chargingSessionId: activeSession!.id,
       connectorId: activeSession!.connectorId,

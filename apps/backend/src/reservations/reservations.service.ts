@@ -83,7 +83,7 @@ export class ReservationsService {
     correlationId: string,
   ) {
     return this.idempotency.execute(
-      `reservations:create:${user.sub}`,
+      `tenant:${user.tenantId}:reservations:create:${user.sub}`,
       idempotencyKey,
       async () => {
         const existing = await this.prisma.reservation.findUnique({
@@ -215,7 +215,7 @@ export class ReservationsService {
     correlationId: string,
   ) {
     return this.idempotency.execute(
-      `reservations:admin-cancel:${user.tenantId}:${reservationId}`,
+      `tenant:${user.tenantId}:reservations:admin-cancel:${reservationId}`,
       idempotencyKey,
       async () => {
         const cancelled = await this.prisma.$transaction(async (tx) => {
@@ -257,7 +257,7 @@ export class ReservationsService {
     correlationId: string,
   ) {
     return this.idempotency.execute(
-      `reservations:cancel:${user.sub}:${reservationId}`,
+      `tenant:${user.tenantId}:reservations:cancel:${user.sub}:${reservationId}`,
       idempotencyKey,
       async () => {
         const cancelled = await this.prisma.$transaction(async (tx) => {

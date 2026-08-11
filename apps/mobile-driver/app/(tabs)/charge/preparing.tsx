@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
@@ -12,6 +13,7 @@ import { PaymentMethodCard } from '@/components/PaymentMethodCard';
 import { Screen } from '@/components/Screen';
 import { VehicleCard } from '@/components/VehicleCard';
 import { useChargingStore } from '@/stores/charging-store';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatCurrency } from '@/utils/format';
 
@@ -40,6 +42,7 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T
 }
 
 export default function PreparingChargeScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const {
     validatedConnector,
@@ -53,11 +56,11 @@ export default function PreparingChargeScreen() {
   const idempotencyKey = useRef('mobile-' + instanceId);
   const [stepIndex, setStepIndex] = useState(0);
   const vehicles = useQuery({
-    queryKey: ['vehicles'],
+    queryKey: privateQueryKey(user, 'vehicles'),
     queryFn: () => api.vehicles.list(),
   });
   const payments = useQuery({
-    queryKey: ['payment-methods'],
+    queryKey: privateQueryKey(user, 'payment-methods'),
     queryFn: () => api.payments.list(),
   });
   const mutation = useMutation({

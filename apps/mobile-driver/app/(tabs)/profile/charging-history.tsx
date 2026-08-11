@@ -3,21 +3,24 @@ import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/AsyncState';
 import { FilterChip } from '@/components/FilterChip';
 import { Screen } from '@/components/Screen';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatDateTime, formatDuration, formatMoney } from '@/utils/format';
 
 type StatusFilter = 'all' | 'completed' | 'failed';
 
 export default function ChargingHistoryScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const [status, setStatus] = useState<StatusFilter>('all');
   const query = useQuery({
-    queryKey: ['charging-history', 'profile-shortcut', status],
+    queryKey: privateQueryKey(user, 'charging-history', 'profile-shortcut', status),
     queryFn: () =>
       api.history.list({
         ...(status === 'all' ? {} : { status }),

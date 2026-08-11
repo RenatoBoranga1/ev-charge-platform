@@ -3,27 +3,31 @@ import { router } from 'expo-router';
 import { Text } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppHeader } from '@/components/AppHeader';
 import { ErrorState, LoadingState } from '@/components/AsyncState';
 import { ProfileForm } from '@/components/ProfileForm';
 import { Screen } from '@/components/Screen';
 import { useFeedback } from '@/design-system';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import type { UpdateProfileInput } from '@/types/domain';
 
 export default function EditProfileScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const feedback = useFeedback();
   const queryClient = useQueryClient();
+  const profileKey = privateQueryKey(user, 'profile');
   const profile = useQuery({
-    queryKey: ['profile'],
+    queryKey: profileKey,
     queryFn: () => api.users.getMe(),
   });
   const update = useMutation({
     mutationFn: (input: UpdateProfileInput) => api.users.update(input),
     onSuccess: async (updated) => {
-      queryClient.setQueryData(['profile'], updated);
-      await queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.setQueryData(profileKey, updated);
+      await queryClient.invalidateQueries({ queryKey: profileKey });
       feedback.showSnackbar('Perfil atualizado.');
       router.back();
     },

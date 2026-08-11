@@ -49,6 +49,7 @@ export interface UserProfileDto {
   privacy: ProfilePrivacy;
   recordVersion: number;
   state?: string;
+  tenantId: string;
   theme: ProfileTheme;
   totalEnergyKwh: number;
 }
@@ -313,6 +314,7 @@ export class UserProfileService {
       recordVersion: user.version,
       ...(user.state ? { state: user.state } : {}),
       theme: user.theme,
+      tenantId: user.tenantId,
       totalEnergyKwh: Number(user.totalEnergyKwh),
     };
   }

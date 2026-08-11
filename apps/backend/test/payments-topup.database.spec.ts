@@ -313,18 +313,19 @@ describeDatabase('Pix top-up, webhook and tokenized methods integration', () => 
     ).resolves.toEqual({ accepted: true, duplicate: true });
     failure.mockRestore();
     expect((await wallet.get(user)).availableBalanceMinor).toBe('5000');
-    expect(
-      (
-        await prisma.paymentWebhookEvent.findUniqueOrThrow({
+    const processedWebhook = await prisma.paymentWebhookEvent.findUniqueOrThrow({
           where: {
             provider_providerEventId: {
               provider: gateway.provider,
               providerEventId: eventId,
             },
           },
-        })
-      ).processingStatus,
-    ).toBe(PaymentWebhookProcessingStatus.PROCESSED);
+        });
+    expect(processedWebhook.processingStatus).toBe(
+      PaymentWebhookProcessingStatus.PROCESSED,
+    );
+    expect(processedWebhook.tenantId).toBe(tenantId);
+    expect(processedWebhook.correlatedAt).not.toBeNull();
   });
 
   it('cancels pending Pix idempotently and never credits from display state', async () => {

@@ -9,6 +9,10 @@ import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
 import type { LoginDto } from './dto/login.dto';
 import type { RegisterDto } from './dto/register.dto';
+import {
+  strictTenantMismatch,
+  type TrustedTenantContext,
+} from '../tenancy/tenant-context';
 
 export interface AuthTokens {
   accessToken: string;
@@ -22,6 +26,7 @@ interface UserProfile {
   estimatedSavings: number;
   id: string;
   name: string;
+  tenantId: string;
   totalEnergyKwh: number;
 }
 
@@ -37,9 +42,12 @@ export class AuthService {
     private readonly jwt: JwtService,
   ) {}
 
-  async register(input: RegisterDto): Promise<AuthSession> {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { slug: environment.defaultTenantSlug },
+  async register(
+    input: RegisterDto,
+    context: TrustedTenantContext,
+  ): Promise<AuthSession> {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { id: context.tenantId, status: 'ACTIVE' },
     });
     if (!tenant || tenant.deletedAt) {
       throw new ConflictException('Tenant padrão não está disponível.');
@@ -64,9 +72,12 @@ export class AuthService {
     }
   }
 
-  async login(input: LoginDto): Promise<AuthSession> {
-    const tenant = await this.prisma.tenant.findUnique({
-      where: { slug: environment.defaultTenantSlug },
+  async login(
+    input: LoginDto,
+    context: TrustedTenantContext,
+  ): Promise<AuthSession> {
+    const tenant = await this.prisma.tenant.findFirst({
+      where: { deletedAt: null, id: context.tenantId, status: 'ACTIVE' },
     });
     const user = tenant
       ? await this.prisma.user.findUnique({
@@ -90,7 +101,10 @@ export class AuthService {
     return this.createSession(user);
   }
 
-  async refresh(rawToken: string): Promise<AuthTokens> {
+  async refresh(
+    rawToken: string,
+    context: TrustedTenantContext,
+  ): Promise<AuthTokens> {
     const tokenId = rawToken.split('.', 1)[0];
     if (!tokenId) throw new UnauthorizedException('Refresh token inválido.');
 
@@ -100,6 +114,9 @@ export class AuthService {
     });
     if (!stored || !(await argon2.verify(stored.tokenHash, rawToken))) {
       throw new UnauthorizedException('Refresh token inválido.');
+    }
+    if (strictTenantMismatch(context, stored.user.tenantId)) {
+      throw new UnauthorizedException('Refresh token não pertence ao tenant resolvido.');
     }
 
     if (stored.revokedAt) {
@@ -186,6 +203,7 @@ export class AuthService {
         estimatedSavings: Number(user.estimatedSavings),
         id: user.id,
         name: user.name,
+        tenantId: user.tenantId,
         totalEnergyKwh: Number(user.totalEnergyKwh),
       },
     };

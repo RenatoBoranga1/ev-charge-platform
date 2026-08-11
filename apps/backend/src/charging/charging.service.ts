@@ -105,7 +105,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
     correlationId: string,
   ) {
     return this.idempotency.execute(
-      'charging:create:' + user.sub,
+      `tenant:${user.tenantId}:charging:create:${user.sub}`,
       idempotencyKey,
       async () => {
         try {
@@ -217,6 +217,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
                   status: ChargingSessionStatus.PENDING,
                   tariffId: tariff.id,
                   tariffSnapshot: snapshot as unknown as Prisma.InputJsonValue,
+                  tenantId: user.tenantId,
                   userId: user.sub,
                   vehicleId: vehicle.id,
                 },
@@ -345,7 +346,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
     correlationId: string,
   ) {
     return this.idempotency.execute(
-      'charging:start:' + user.sub + ':' + sessionId,
+      `tenant:${user.tenantId}:charging:start:${user.sub}:${sessionId}`,
       idempotencyKey,
       async () => {
         const prepared = await this.prisma.$transaction(async (tx) => {
@@ -468,7 +469,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
     correlationId: string,
   ) {
     return this.idempotency.execute(
-      'charging:stop:' + user.sub + ':' + sessionId,
+      `tenant:${user.tenantId}:charging:stop:${user.sub}:${sessionId}`,
       idempotencyKey,
       async () => {
         const prepared = await this.prisma.$transaction(async (tx) => {

@@ -4,8 +4,8 @@ import type { JwtService } from '@nestjs/jwt';
 import { AdminAuthService } from '../src/admin/access/admin-auth.service';
 
 describe('AdminAuthService', () => {
-  const login = jest.fn<Promise<unknown>, [unknown]>();
-  const refresh = jest.fn<Promise<unknown>, [string]>();
+  const login = jest.fn<Promise<unknown>, [unknown, unknown]>();
+  const refresh = jest.fn<Promise<unknown>, [string, unknown]>();
   const revokeAllRefreshTokens =
     jest.fn<Promise<void>, [string]>();
   const revokeRefreshToken = jest.fn<Promise<void>, [string]>();
@@ -27,6 +27,12 @@ describe('AdminAuthService', () => {
     sub: 'admin-1',
     tenantId: 'tenant-1',
   };
+  const tenantContext = {
+    binding: 'STRICT',
+    slug: 'solis',
+    source: 'CUSTOM_DOMAIN',
+    tenantId: 'tenant-1',
+  } as const;
 
   beforeEach(() => {
     login.mockReset();
@@ -53,7 +59,10 @@ describe('AdminAuthService', () => {
     });
 
     await expect(
-      service.login({ email: 'admin@solis.local', password: 'password' }),
+      service.login(
+        { email: 'admin@solis.local', password: 'password' },
+        tenantContext,
+      ),
     ).resolves.toEqual({
       refreshToken: 'refresh',
       session: {
@@ -84,7 +93,10 @@ describe('AdminAuthService', () => {
     findFirst.mockResolvedValue(null);
 
     await expect(
-      service.login({ email: 'admin@solis.local', password: 'password' }),
+      service.login(
+        { email: 'admin@solis.local', password: 'password' },
+        tenantContext,
+      ),
     ).rejects.toThrow(UnauthorizedException);
     expect(revokeAllRefreshTokens).toHaveBeenCalledWith('admin-1');
   });

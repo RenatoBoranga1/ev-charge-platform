@@ -63,6 +63,7 @@ interface ConnectionContext {
   ocppEnabled: boolean;
   ownership: ChargePointOwnership;
   processing: Promise<void>;
+  tenantId: string;
 }
 
 interface ActiveConnection {
@@ -252,6 +253,21 @@ export class Ocpp16CentralSystemService
   async startSession(connectorId: string, sessionId: string): Promise<OcppStartResult> {
     const connector = await this.loadOcppConnector(connectorId);
     const chargePoint = connector.evse.chargePoint;
+    const session = await this.prisma.chargingSession.findFirst({
+      select: { tenantId: true },
+      where: {
+        connectorId,
+        deletedAt: null,
+        id: sessionId,
+        tenantId: connector.evse.chargePoint.station.tenantId,
+      },
+    });
+    if (!session) {
+      throw new ServiceUnavailableException({
+        code: 'OCPP_SESSION_TENANT_MISMATCH',
+        message: 'OCPP session does not belong to the connector tenant.',
+      });
+    }
     const identity = chargePoint.ocppIdentity;
     if (!identity || !this.isConnected(identity)) {
       throw new ServiceUnavailableException({
@@ -276,6 +292,7 @@ export class Ocpp16CentralSystemService
         chargingSessionId: sessionId,
         connectorId,
         status: OcppTransactionStatus.REMOTE_START_PENDING,
+        tenantId: session.tenantId,
       },
       update: {
         authorizationTokenHash,
@@ -393,9 +410,12 @@ export class Ocpp16CentralSystemService
     }
 
     const chargePoint = await this.prisma.chargePoint.findFirst({
+      include: { station: { select: { tenantId: true, tenant: { select: { status: true } } } } },
       where: { deletedAt: null, ocppIdentity: identity, protocol: ChargerProtocol.OCPP16 },
     });
-    if (!chargePoint) throw new UpgradeRejection(404, 'Unknown charge point.');
+    if (!chargePoint || chargePoint.station.tenant.status !== 'ACTIVE') {
+      throw new UpgradeRejection(404, 'Unknown charge point.');
+    }
     if (environment.ocppAuthMode === 'basic') {
       await this.verifyBasicAuthentication(
         request.headers.authorization,
@@ -434,6 +454,7 @@ export class Ocpp16CentralSystemService
       ocppEnabled: chargePoint.ocppEnabled,
       ownership: acquired.ownership,
       processing: Promise.resolve(),
+      tenantId: chargePoint.station.tenantId,
     };
   }
 
@@ -577,9 +598,10 @@ export class Ocpp16CentralSystemService
   ): Promise<OcppFrame> {
     const cached = await this.prisma.ocppMessage.findUnique({
       where: {
-        chargePointId_direction_uniqueId: {
+        tenantId_chargePointId_direction_uniqueId: {
           chargePointId: context.chargePointId,
           direction: OcppMessageDirection.CHARGE_POINT_TO_CSMS,
+          tenantId: context.tenantId,
           uniqueId: call[1],
         },
       },
@@ -613,6 +635,7 @@ export class Ocpp16CentralSystemService
           correlationId: call[1],
           direction: OcppMessageDirection.CHARGE_POINT_TO_CSMS,
           response: response as unknown as Prisma.InputJsonValue,
+          tenantId: context.tenantId,
           uniqueId: call[1],
         },
       });
@@ -622,9 +645,10 @@ export class Ocpp16CentralSystemService
       }
       const duplicate = await this.prisma.ocppMessage.findUnique({
         where: {
-          chargePointId_direction_uniqueId: {
+          tenantId_chargePointId_direction_uniqueId: {
             chargePointId: context.chargePointId,
             direction: OcppMessageDirection.CHARGE_POINT_TO_CSMS,
+            tenantId: context.tenantId,
             uniqueId: call[1],
           },
         },
@@ -980,9 +1004,10 @@ export class Ocpp16CentralSystemService
     await this.prisma.ocppMessage.update({
       data: { response: response as Prisma.InputJsonValue },
       where: {
-        chargePointId_direction_uniqueId: {
+        tenantId_chargePointId_direction_uniqueId: {
           chargePointId: context.chargePointId,
           direction: OcppMessageDirection.CSMS_TO_CHARGE_POINT,
+          tenantId: context.tenantId,
           uniqueId: frame[1],
         },
       },
@@ -1042,6 +1067,7 @@ export class Ocpp16CentralSystemService
         chargePointId: connection.context.chargePointId,
         correlationId: uniqueId,
         direction: OcppMessageDirection.CSMS_TO_CHARGE_POINT,
+        tenantId: connection.context.tenantId,
         uniqueId,
       },
     });
@@ -1335,7 +1361,13 @@ export class Ocpp16CentralSystemService
 
   private async loadOcppConnector(connectorId: string) {
     const connector = await this.prisma.connector.findFirst({
-      include: { evse: { include: { chargePoint: true } } },
+      include: {
+        evse: {
+          include: {
+            chargePoint: { include: { station: { select: { tenantId: true } } } },
+          },
+        },
+      },
       where: {
         deletedAt: null,
         id: connectorId,

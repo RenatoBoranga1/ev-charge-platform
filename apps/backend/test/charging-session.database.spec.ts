@@ -15,6 +15,7 @@ describeDatabase('ChargingSession database invariants', () => {
     evse: '13467910-0537-4b8a-a2de-e359df8ba7dc',
     station: 'ef5a80bb-2090-45cb-83cd-bc04fc5e9a01',
     tariff: '70707070-7070-4070-8070-707070707070',
+    tenant: '20202020-2020-4020-8020-202020202020',
     user: 'b42d2c13-bf73-44c8-8c51-0c2369b8fe0b',
     vehicle: 'f2a7441f-e197-44df-8e90-aa21d643fa37',
   };
@@ -51,6 +52,7 @@ describeDatabase('ChargingSession database invariants', () => {
       parkingFeeHour: 0,
       pricePerKwh: 2,
     } as Prisma.InputJsonValue,
+    tenantId: ids.tenant,
     userId: ids.user,
     vehicleId: ids.vehicle,
   });

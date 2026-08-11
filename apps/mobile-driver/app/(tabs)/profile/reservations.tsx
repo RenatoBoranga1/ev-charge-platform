@@ -2,11 +2,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, StyleSheet, Text } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/AsyncState';
 import { Screen } from '@/components/Screen';
+import { privateQueryKey } from '@/query/private-query-key';
 import type { Reservation } from '@/types/domain';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatDateTime } from '@/utils/format';
@@ -14,11 +16,13 @@ import { formatDateTime } from '@/utils/format';
 const cancellable = new Set<Reservation['status']>(['PENDING', 'CONFIRMED']);
 
 export default function ReservationsScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const client = useQueryClient();
+  const reservationsKey = privateQueryKey(user, 'reservations');
   const query = useQuery({
     queryFn: () => api.reservations.list(),
-    queryKey: ['reservations'],
+    queryKey: reservationsKey,
   });
   const cancel = useMutation({
     mutationFn: (reservation: Reservation) =>
@@ -28,7 +32,7 @@ export default function ReservationsScreen() {
         `mobile-cancel-${reservation.id}-${Date.now()}`,
         'Cancelada pelo motorista.',
       ),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['reservations'] }),
+    onSuccess: () => client.invalidateQueries({ queryKey: reservationsKey }),
   });
 
   return (

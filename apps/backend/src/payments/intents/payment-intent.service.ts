@@ -242,9 +242,18 @@ export class PaymentIntentService {
   }
 
   async findByProviderReference(provider: string, providerReference: string) {
-    return this.prisma.paymentIntent.findFirst({
+    const matches = await this.prisma.paymentIntent.findMany({
+      orderBy: { id: 'asc' },
+      take: 2,
       where: { deletedAt: null, provider, providerReference },
     });
+    if (matches.length > 1) {
+      throw new ConflictException({
+        code: 'AMBIGUOUS_PROVIDER_REFERENCE',
+        message: 'A referencia do provedor nao identifica um unico tenant.',
+      });
+    }
+    return matches[0] ?? null;
   }
 
   toDto(intent: PaymentIntent): PaymentIntentDto {

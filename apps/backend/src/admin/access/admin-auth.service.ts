@@ -9,6 +9,7 @@ import type { AuthUser } from '../../auth/auth-user';
 import { AuthService } from '../../auth/auth.service';
 import type { LoginDto } from '../../auth/dto/login.dto';
 import { PrismaService } from '../../database/prisma.service';
+import type { TrustedTenantContext } from '../../tenancy/tenant-context';
 
 @Injectable()
 export class AdminAuthService {
@@ -18,11 +19,11 @@ export class AdminAuthService {
     private readonly prisma: PrismaService,
   ) {}
 
-  async login(input: LoginDto): Promise<{
+  async login(input: LoginDto, context: TrustedTenantContext): Promise<{
     refreshToken: string;
     session: AdminSession;
   }> {
-    const authSession = await this.auth.login(input);
+    const authSession = await this.auth.login(input, context);
     const user = this.jwt.decode<AuthUser>(authSession.tokens.accessToken);
     if (!user) throw new UnauthorizedException('Sessão administrativa inválida.');
     return {
@@ -31,11 +32,11 @@ export class AdminAuthService {
     };
   }
 
-  async refresh(refreshToken: string): Promise<{
+  async refresh(refreshToken: string, context: TrustedTenantContext): Promise<{
     refreshToken: string;
     session: AdminSession;
   }> {
-    const tokens = await this.auth.refresh(refreshToken);
+    const tokens = await this.auth.refresh(refreshToken, context);
     const user = this.jwt.decode<AuthUser>(tokens.accessToken);
     if (!user) throw new UnauthorizedException('Sessão administrativa inválida.');
     return {

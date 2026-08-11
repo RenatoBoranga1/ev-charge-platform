@@ -7,6 +7,7 @@ import {
   useMemo,
   useState,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { api } from '@/api';
 import { AppLogger } from '@/logging/AppLogger';
@@ -16,6 +17,8 @@ import type {
   RegisterInput,
   UserProfile,
 } from '@/types/domain';
+import { useChargingStore } from '@/stores/charging-store';
+import { usePreferencesStore } from '@/stores/preferences-store';
 
 import { tokenStorage } from './token-storage';
 
@@ -30,6 +33,12 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+async function clearUserScopedStores(): Promise<void> {
+  useChargingStore.getState().reset();
+  usePreferencesStore.getState().reset();
+  await usePreferencesStore.persist.clearStorage();
+}
+
 export function getInitialRoute(isAuthenticated: boolean):
   | '/(tabs)/stations'
   | '/(auth)/login' {
@@ -37,6 +46,7 @@ export function getInitialRoute(isAuthenticated: boolean):
 }
 
 export function AuthProvider({ children }: PropsWithChildren) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -54,6 +64,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
           errorMessage: error instanceof Error ? error.message : String(error),
         });
         await tokenStorage.clearTokens();
+        queryClient.clear();
+        await clearUserScopedStores();
       } finally {
         if (active) setIsLoading(false);
       }
@@ -63,12 +75,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [queryClient]);
 
   const applySession = useCallback(async (session: AuthSession) => {
+    if (
+      user &&
+      (user.id !== session.user.id || user.tenantId !== session.user.tenantId)
+    ) {
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await clearUserScopedStores();
+    }
     await tokenStorage.setTokens(session.tokens);
     setUser(session.user);
-  }, []);
+  }, [queryClient, user]);
 
   const signIn = useCallback(
     async (input: LoginInput) => {
@@ -85,9 +105,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   );
 
   const signOut = useCallback(async () => {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await clearUserScopedStores();
     await tokenStorage.clearTokens();
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

@@ -131,12 +131,19 @@ export class TopUpService {
   async applyWebhook(
     webhook: PaymentWebhook,
     correlationId: string,
+    expectedTenantId?: string,
   ): Promise<PaymentIntent> {
     const intent = await this.intents.findByProviderReference(
       this.gateway.provider,
       webhook.providerReference,
     );
     if (!intent) throw new NotFoundException('Pagamento do webhook nao encontrado.');
+    if (expectedTenantId && intent.tenantId !== expectedTenantId) {
+      throw new ConflictException({
+        code: 'WEBHOOK_TENANT_MISMATCH',
+        message: 'O webhook nao pertence ao tenant previamente correlacionado.',
+      });
+    }
     if (
       intent.amountMinor.toString() !== webhook.amountMinor ||
       intent.currency !== webhook.currency
@@ -184,6 +191,15 @@ export class TopUpService {
       return this.markReview(intent, 'Unknown provider status.');
     }
     return intent;
+  }
+
+  async resolveWebhookTenant(webhook: PaymentWebhook): Promise<string> {
+    const intent = await this.intents.findByProviderReference(
+      this.gateway.provider,
+      webhook.providerReference,
+    );
+    if (!intent) throw new NotFoundException('Pagamento do webhook nao encontrado.');
+    return intent.tenantId;
   }
 
   private async ownedTopUp(intentId: string, user: AuthUser) {

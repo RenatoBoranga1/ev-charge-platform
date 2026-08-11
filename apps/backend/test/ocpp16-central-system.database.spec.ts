@@ -141,6 +141,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
     evse: '60606060-6060-4060-8060-606060606060',
     station: 'c664b28c-6041-4715-88dd-07c714a80fb0',
     tariff: '90909090-9090-4090-8090-909090909090',
+    tenant: '20202020-2020-4020-8020-202020202020',
     user: 'b42d2c13-bf73-44c8-8c51-0c2369b8fe0b',
     vehicle: 'f2a7441f-e197-44df-8e90-aa21d643fa37',
   };
@@ -274,6 +275,7 @@ describeDatabase('OCPP 1.6J central system integration', () => {
           parkingFeeHour: 0,
           pricePerKwh: 2.05,
         },
+        tenantId: ids.tenant,
         userId: ids.user,
         vehicleId: ids.vehicle,
       },

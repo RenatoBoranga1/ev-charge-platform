@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Text } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppButton } from '@/components/AppButton';
 import { AppHeader } from '@/components/AppHeader';
 import { ErrorState, LoadingState } from '@/components/AsyncState';
@@ -9,6 +10,7 @@ import { ProfileSettingsForm } from '@/components/ProfileSettingsForm';
 import { Screen } from '@/components/Screen';
 import { useFeedback } from '@/design-system';
 import { usePreferencesStore } from '@/stores/preferences-store';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import type { UpdateProfileInput } from '@/types/domain';
 
@@ -22,18 +24,20 @@ const localBooleanKeys = [
 ] as const;
 
 export default function SettingsScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const feedback = useFeedback();
   const queryClient = useQueryClient();
+  const profileKey = privateQueryKey(user, 'profile');
   const profile = useQuery({
-    queryKey: ['profile'],
+    queryKey: profileKey,
     queryFn: () => api.users.getMe(),
   });
   const update = useMutation({
     mutationFn: (input: UpdateProfileInput) => api.users.update(input),
     onSuccess: async (updated) => {
-      queryClient.setQueryData(['profile'], updated);
-      await queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.setQueryData(profileKey, updated);
+      await queryClient.invalidateQueries({ queryKey: profileKey });
       const preferences = usePreferencesStore.getState();
       preferences.setThemeMode(updated.theme.toLowerCase() as 'system' | 'light' | 'dark');
       for (const key of localBooleanKeys) {

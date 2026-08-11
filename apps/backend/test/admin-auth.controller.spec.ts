@@ -13,6 +13,12 @@ interface CookieOptions {
 type CookieCall = [name: string, value: string, options: CookieOptions];
 
 describe('AdminAuthController secure cookies', () => {
+  const tenantContext = {
+    binding: 'STRICT',
+    slug: 'solis',
+    source: 'CUSTOM_DOMAIN',
+    tenantId: 'tenant-1',
+  } as const;
   const login = jest.fn();
   const refresh = jest.fn();
   const logout = jest.fn();
@@ -37,6 +43,7 @@ describe('AdminAuthController secure cookies', () => {
   it('issues a signed CSRF cookie and accepts it during refresh', async () => {
     await controller.login(
       { email: 'admin@solis.local', password: 'password' },
+      { tenantContext } as never,
       response,
     );
     const cookieCalls = (response.cookie as jest.Mock).mock.calls as CookieCall[];
@@ -54,11 +61,12 @@ describe('AdminAuthController secure cookies', () => {
       header: jest.fn().mockReturnValue(
         `solis_admin_csrf=${csrfToken}; solis_admin_refresh=refresh-token`,
       ),
+      tenantContext,
     } as unknown as Request;
     await expect(controller.refresh(request, csrfToken, response)).resolves.toEqual({
       accessToken: 'rotated-access-token',
     });
-    expect(refresh).toHaveBeenCalledWith('refresh-token');
+    expect(refresh).toHaveBeenCalledWith('refresh-token', tenantContext);
   });
 
   it('rejects an unsigned double-submit token', async () => {
@@ -68,6 +76,7 @@ describe('AdminAuthController secure cookies', () => {
         .mockReturnValue(
           'solis_admin_csrf=unsigned; solis_admin_refresh=refresh-token',
         ),
+      tenantContext,
     } as unknown as Request;
 
     await expect(controller.refresh(request, 'unsigned', response)).rejects.toThrow(

@@ -3,31 +3,35 @@ import { useState } from 'react';
 import { Alert, StyleSheet, Text } from 'react-native';
 
 import { api } from '@/api';
+import { useAuth } from '@/auth/AuthProvider';
 import { AppButton } from '@/components/AppButton';
 import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/AsyncState';
 import { PaymentMethodCard } from '@/components/PaymentMethodCard';
 import { Screen } from '@/components/Screen';
+import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 
 export default function PaymentMethodsScreen() {
+  const { user } = useAuth();
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const methodsKey = privateQueryKey(user, 'payment-methods');
   const query = useQuery({
-    queryKey: ['payment-methods'],
+    queryKey: methodsKey,
     queryFn: () => api.payments.list(),
   });
   const defaultMutation = useMutation({
     mutationFn: (id: string) => api.payments.setDefault(id),
-    onSuccess: async () => queryClient.invalidateQueries({ queryKey: ['payment-methods'] }),
+    onSuccess: async () => queryClient.invalidateQueries({ queryKey: methodsKey }),
   });
   const removeMutation = useMutation({
     mutationFn: (id: string) => api.payments.remove(id),
     onSuccess: async () => {
       setSelectedId(null);
-      await queryClient.invalidateQueries({ queryKey: ['payment-methods'] });
+      await queryClient.invalidateQueries({ queryKey: methodsKey });
     },
   });
   const pixMutation = useMutation({

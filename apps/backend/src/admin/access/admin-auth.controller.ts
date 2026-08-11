@@ -17,6 +17,10 @@ import { environment } from '../../config/environment';
 import { CurrentAdmin, RequireAdminPermissions, type AdminActor } from './admin-access';
 import { AdminAuthService } from './admin-auth.service';
 import { createCsrfToken, verifyCsrfToken } from './csrf-token';
+import {
+  requireTenantContext,
+  type TenantAwareRequest,
+} from '../../tenancy/tenant-context';
 
 const refreshCookie = 'solis_admin_refresh';
 const csrfCookie = 'solis_admin_csrf';
@@ -39,8 +43,12 @@ export class AdminAuthController {
   @Public()
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('login')
-  async login(@Body() input: LoginDto, @Res({ passthrough: true }) response: Response) {
-    const result = await this.adminAuth.login(input);
+  async login(
+    @Body() input: LoginDto,
+    @Req() request: TenantAwareRequest,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.adminAuth.login(input, requireTenantContext(request));
     this.setSessionCookies(response, result.refreshToken);
     return result.session;
   }
@@ -48,7 +56,7 @@ export class AdminAuthController {
   @Public()
   @Post('refresh')
   async refresh(
-    @Req() request: Request,
+    @Req() request: TenantAwareRequest,
     @Headers('x-csrf-token') csrfHeader: string | undefined,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -62,7 +70,10 @@ export class AdminAuthController {
     ) {
       throw new UnauthorizedException('Proteção CSRF inválida.');
     }
-    const result = await this.adminAuth.refresh(values[refreshCookie]);
+    const result = await this.adminAuth.refresh(
+      values[refreshCookie],
+      requireTenantContext(request),
+    );
     this.setSessionCookies(response, result.refreshToken);
     return result.session;
   }

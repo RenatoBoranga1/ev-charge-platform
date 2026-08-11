@@ -480,6 +480,7 @@ export interface ChargingSessionMetricsData {
 
 export interface UserProfile {
   id: string;
+  tenantId: string;
   name: string;
   firstName: string;
   lastName: string;

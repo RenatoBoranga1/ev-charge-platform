@@ -371,6 +371,184 @@ async function seedLedgerTransaction(
   });
 }
 
+const enterpriseB = {
+  chargePoint: '21212121-0003-4000-8000-000000000003',
+  connector: '21212121-0005-4000-8000-000000000005',
+  evse: '21212121-0004-4000-8000-000000000004',
+  notification: '21212121-0012-4000-8000-000000000012',
+  operator: '21212121-0001-4000-8000-000000000001',
+  payment: '21212121-0011-4000-8000-000000000011',
+  prediction: '21212121-0015-4000-8000-000000000015',
+  recommendation: '21212121-0014-4000-8000-000000000014',
+  reservation: '21212121-0008-4000-8000-000000000008',
+  session: '21212121-0009-4000-8000-000000000009',
+  station: '21212121-0002-4000-8000-000000000002',
+  tariff: '21212121-0006-4000-8000-000000000006',
+  tenant: '21212121-2121-4121-8121-212121212121',
+  ticket: '21212121-0013-4000-8000-000000000013',
+  user: '21212121-0000-4000-8000-000000000000',
+  vehicle: '21212121-0007-4000-8000-000000000007',
+  wallet: '21212121-0010-4000-8000-000000000010',
+} as const;
+
+async function seedEnterpriseTenantB(passwordHash: string): Promise<void> {
+  await prisma.tenant.upsert({
+    where: { slug: 'solis-enterprise-b' },
+    update: { name: 'Solis Enterprise B', status: 'ACTIVE' },
+    create: {
+      currency: 'BRL',
+      featureConfiguration: { smartFeatures: true, reservations: true },
+      id: enterpriseB.tenant,
+      legalName: 'Solis Enterprise B Ltda.',
+      name: 'Solis Enterprise B',
+      quotaConfiguration: { activeSessions: 50, users: 500 },
+      slug: 'solis-enterprise-b',
+      status: 'ACTIVE',
+    },
+  });
+  await prisma.tenantDomain.upsert({
+    where: { hostname: 'enterprise-b.solis.local' },
+    update: { status: 'ACTIVE', tenantId: enterpriseB.tenant },
+    create: {
+      hostname: 'enterprise-b.solis.local',
+      isPrimary: true,
+      status: 'ACTIVE',
+      tenantId: enterpriseB.tenant,
+      verifiedAt: new Date(),
+    },
+  });
+  await prisma.user.upsert({
+    where: { tenantId_email: { email: 'driver@enterprise-b.local', tenantId: enterpriseB.tenant } },
+    update: { passwordHash },
+    create: {
+      email: 'driver@enterprise-b.local', id: enterpriseB.user, name: 'Driver Tenant B',
+      passwordHash, tenantId: enterpriseB.tenant,
+    },
+  });
+  await prisma.operator.upsert({
+    where: { id: enterpriseB.operator }, update: { name: 'Rede Enterprise B' },
+    create: { code: 'ENT-B', id: enterpriseB.operator, name: 'Rede Enterprise B', tenantId: enterpriseB.tenant },
+  });
+  await prisma.station.upsert({
+    where: { id: enterpriseB.station }, update: { name: 'Estacao Enterprise B' },
+    create: {
+      address: 'Av. Tenant B, 200', city: 'Sao Paulo', country: 'BR', id: enterpriseB.station,
+      latitude: -23.55, longitude: -46.64, name: 'Estacao Enterprise B', operatorId: enterpriseB.operator,
+      state: 'SP', tenantId: enterpriseB.tenant,
+    },
+  });
+  await prisma.chargePoint.upsert({
+    where: { id: enterpriseB.chargePoint }, update: { status: StationStatus.AVAILABLE },
+    create: { externalCode: 'CP-ENTERPRISE-B', id: enterpriseB.chargePoint, stationId: enterpriseB.station },
+  });
+  await prisma.evse.upsert({
+    where: { id: enterpriseB.evse }, update: { status: ConnectorStatus.AVAILABLE },
+    create: { chargePointId: enterpriseB.chargePoint, id: enterpriseB.evse, uid: 'EVSE-ENTERPRISE-B' },
+  });
+  await prisma.connector.upsert({
+    where: { id: enterpriseB.connector }, update: { status: ConnectorStatus.AVAILABLE },
+    create: {
+      code: 'ENTERPRISE-B-01', currentType: CurrentType.DC, evseId: enterpriseB.evse,
+      id: enterpriseB.connector, maximumPowerKw: 60, number: 1, plugType: PlugType.CCS2,
+    },
+  });
+  await prisma.tariff.upsert({
+    where: { id: enterpriseB.tariff }, update: { pricePerKwh: 1.99 },
+    create: { id: enterpriseB.tariff, name: 'Tarifa Enterprise B', operatorId: enterpriseB.operator, pricePerKwh: 1.99, stationId: enterpriseB.station },
+  });
+  await prisma.vehicle.upsert({
+    where: { id: enterpriseB.vehicle }, update: { nickname: 'Veiculo Tenant B' },
+    create: {
+      batteryCapacityKwh: 55, brand: 'Solis', id: enterpriseB.vehicle, isDefault: true,
+      model: 'Enterprise EV', nickname: 'Veiculo Tenant B', supportedPlugTypes: [PlugType.CCS2],
+      userId: enterpriseB.user, vehicleType: VehicleType.BEV,
+    },
+  });
+  const startedAt = new Date('2026-08-01T12:00:00.000Z');
+  const completedAt = new Date('2026-08-01T12:30:00.000Z');
+  await prisma.chargingSession.upsert({
+    where: { id: enterpriseB.session }, update: { tenantId: enterpriseB.tenant },
+    create: {
+      chargePointId: enterpriseB.chargePoint, completedAt, connectorId: enterpriseB.connector,
+      energyKwh: 10, evseId: enterpriseB.evse, id: enterpriseB.session, idempotencyKey: 'seed-enterprise-b-session',
+      meterStartWh: 1000n, meterStopWh: 11000n, startedAt, stationId: enterpriseB.station,
+      status: 'COMPLETED', stoppedAt: completedAt, tariffId: enterpriseB.tariff,
+      tariffSnapshot: { currency: 'BRL', pricePerKwh: 1.99 }, tenantId: enterpriseB.tenant,
+      totalAmount: 19.9, userId: enterpriseB.user, vehicleId: enterpriseB.vehicle,
+    },
+  });
+  await prisma.reservation.upsert({
+    where: { id: enterpriseB.reservation }, update: { tenantId: enterpriseB.tenant },
+    create: {
+      arrivalDeadlineAt: new Date('2099-01-01T12:15:00.000Z'), connectorId: enterpriseB.connector,
+      endsAt: new Date('2099-01-01T13:00:00.000Z'), id: enterpriseB.reservation,
+      idempotencyKey: 'seed-enterprise-b-reservation', startsAt: new Date('2099-01-01T12:00:00.000Z'),
+      stationId: enterpriseB.station, status: ReservationStatus.CONFIRMED, tenantId: enterpriseB.tenant,
+      userId: enterpriseB.user, vehicleId: enterpriseB.vehicle,
+    },
+  });
+  await prisma.wallet.upsert({
+    where: { tenantId_userId_currency: { currency: 'BRL', tenantId: enterpriseB.tenant, userId: enterpriseB.user } },
+    update: { status: WalletStatus.ACTIVE },
+    create: { availableBalanceMinor: 10000n, id: enterpriseB.wallet, tenantId: enterpriseB.tenant, userId: enterpriseB.user },
+  });
+  await prisma.paymentPolicyConfig.upsert({
+    where: { tenantId_currency: { currency: 'BRL', tenantId: enterpriseB.tenant } },
+    update: { minimumTopUpAmountMinor: 5000n },
+    create: {
+      lowBalanceWarningMinor: 2000n, maximumSessionAmountMinor: 200000n, maximumTopUpAmountMinor: 200000n,
+      minimumTopUpAmountMinor: 5000n, minimumWalletBalanceMinor: 1000n, preAuthorizationAmountMinor: 5000n,
+      tenantId: enterpriseB.tenant,
+    },
+  });
+  await prisma.paymentIntent.upsert({
+    where: { id: enterpriseB.payment }, update: { tenantId: enterpriseB.tenant },
+    create: {
+      amountMinor: 1990n, capturedAmountMinor: 1990n, chargingSessionId: enterpriseB.session,
+      id: enterpriseB.payment, idempotencyKey: 'seed-enterprise-b-payment', provider: 'solis-mock',
+      providerReference: 'seed-enterprise-b-provider-reference', requestHash: 'seed-enterprise-b-payment',
+      status: PaymentIntentStatus.CAPTURED, tenantId: enterpriseB.tenant, type: PaymentIntentType.CHARGING_CAPTURE,
+      userId: enterpriseB.user,
+    },
+  });
+  await prisma.notification.upsert({
+    where: { id: enterpriseB.notification }, update: { title: 'Notificacao Tenant B' },
+    create: {
+      body: 'Conteudo exclusivo do tenant B.', deduplicationKey: 'seed-enterprise-b-notification',
+      eventType: 'EnterpriseSeeded', id: enterpriseB.notification, tenantId: enterpriseB.tenant,
+      title: 'Notificacao Tenant B', userId: enterpriseB.user,
+    },
+  });
+  await prisma.supportTicket.upsert({
+    where: { id: enterpriseB.ticket }, update: { status: SupportTicketStatus.OPEN },
+    create: {
+      category: SupportTicketCategory.OTHER, id: enterpriseB.ticket, priority: SupportTicketPriority.NORMAL,
+      referenceCode: 'ENT-B-DEMO-0001', requesterId: enterpriseB.user,
+      slaFirstResponseAt: new Date('2099-01-02T12:00:00.000Z'), slaResolutionAt: new Date('2099-01-03T12:00:00.000Z'),
+      subject: 'Chamado Tenant B', tenantId: enterpriseB.tenant,
+    },
+  });
+  await prisma.smartRecommendationEvent.upsert({
+    where: { id: enterpriseB.recommendation }, update: { tenantId: enterpriseB.tenant },
+    create: {
+      candidateCount: 1, fallbackUsed: false, id: enterpriseB.recommendation, latencyMs: 5,
+      rankingVersion: 'seed-v1', recommendations: [{ stationId: enterpriseB.station }],
+      selectedStationId: enterpriseB.station, tenantId: enterpriseB.tenant, userId: enterpriseB.user,
+      vehicleId: enterpriseB.vehicle,
+    },
+  });
+  await prisma.smartPredictionSnapshot.upsert({
+    where: { id: enterpriseB.prediction }, update: { tenantId: enterpriseB.tenant },
+    create: {
+      basis: { source: 'enterprise-seed' }, confidence: 'HIGH', connectorId: enterpriseB.connector,
+      expectedCost: 19.9, expectedDurationSeconds: 1800, id: enterpriseB.prediction, initialSoc: 20,
+      maximumCost: 22, maximumDurationSeconds: 2200, minimumCost: 18, minimumDurationSeconds: 1500,
+      predictedEnergyKwh: 10, stationId: enterpriseB.station, targetSoc: 80, tenantId: enterpriseB.tenant,
+      userId: enterpriseB.user, vehicleId: enterpriseB.vehicle,
+    },
+  });
+}
+
 async function main(): Promise<void> {
   if (process.env.SEED_DEMO_DATA !== 'true') {
     console.info('Seed de demonstração ignorado: defina SEED_DEMO_DATA=true.');
@@ -381,6 +559,13 @@ async function main(): Promise<void> {
     where: { slug: 'solis' },
     update: { name: 'Solis Plataformas' },
     create: { id: ids.tenant, name: 'Solis Plataformas', slug: 'solis' },
+  });
+  await prisma.tenantDomain.upsert({
+    where: { hostname: 'app.solis.local' },
+    update: { status: 'ACTIVE', tenantId: ids.tenant },
+    create: {
+      hostname: 'app.solis.local', isPrimary: true, status: 'ACTIVE', tenantId: ids.tenant, verifiedAt: new Date(),
+    },
   });
   await prisma.operator.upsert({
     where: { id: ids.operator },
@@ -396,6 +581,7 @@ async function main(): Promise<void> {
   const passwordHash = await argon2.hash(
     process.env.DEMO_USER_PASSWORD ?? 'solis-demo',
   );
+  await seedEnterpriseTenantB(passwordHash);
   await prisma.user.upsert({
     where: {
       tenantId_email: {
@@ -834,6 +1020,7 @@ async function main(): Promise<void> {
         pricePerKwh: 2,
       },
       totalAmount: '12.34',
+      tenantId: ids.tenant,
       userId: ids.user,
       vehicleId: ids.vehicle,
     },
