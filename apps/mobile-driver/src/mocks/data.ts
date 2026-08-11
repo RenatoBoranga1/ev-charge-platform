@@ -256,10 +256,26 @@ export const mockHistory: MockHistoryItem[] = [
 
 export const mockReservations: Reservation[] = [
   {
+    arrivalDeadlineAt: '2026-07-22T14:15:00.000Z',
+    cancellationReason: null,
+    connector: {
+      chargePointId: ids.chargePointOne,
+      code: 'SOLIS-001-A',
+      evseId: ids.evseOne,
+      id: ids.connectorOne,
+      number: 1,
+      plugType: 'CCS2',
+    },
+    endsAt: '2026-07-22T15:00:00.000Z',
     id: 'reservation-001',
-    stationName: 'Solis Centro',
-    connectorLabel: 'CCS2 · 150 kW',
     startsAt: '2026-07-22T14:00:00.000Z',
+    station: {
+      address: 'Av. Ipiranga, 320 - Republica',
+      id: ids.stationOne,
+      name: 'Solis Centro',
+    },
     status: 'CONFIRMED',
+    vehicle: null,
+    version: 1,
   },
 ];

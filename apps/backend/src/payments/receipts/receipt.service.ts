@@ -154,6 +154,7 @@ export class ReceiptService {
             chargingSessionId,
             paymentIntentId,
             receiptNumber: receipt.receiptNumber,
+            userId: user.sub,
           },
           tenantId: user.tenantId,
         },

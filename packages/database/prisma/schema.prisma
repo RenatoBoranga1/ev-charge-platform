@@ -62,10 +62,62 @@ enum CurrentType {
 }
 
 enum ReservationStatus {
+  PENDING
   CONFIRMED
+  ACTIVE
   COMPLETED
   CANCELLED
   EXPIRED
+  NO_SHOW
+}
+
+enum NotificationChannel {
+  IN_APP
+  EMAIL
+  PUSH
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+  CANCELLED
+}
+
+enum SupportTicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum SupportTicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum SupportTicketCategory {
+  CHARGING
+  PAYMENT
+  RESERVATION
+  STATION
+  ACCOUNT
+  OTHER
+}
+
+enum SupportMessageAuthorType {
+  DRIVER
+  OPERATOR
+  SYSTEM
+}
+
+enum SupportMessageVisibility {
+  PUBLIC
+  INTERNAL
 }
 
 enum ChargingSessionStatus {
@@ -312,32 +364,38 @@ enum AuditOutcome {
 }
 
 model Tenant {
-  id                     String                  @id @default(uuid()) @db.Uuid
-  name                   String
-  slug                   String                  @unique
-  users                  User[]
-  operators              Operator[]
-  stations               Station[]
-  auditLogs              AuditLog[]
-  outboxEvents           OutboxEvent[]
-  outboxAdminRequests    OutboxAdminRequest[]
-  processedEvents        ProcessedEvent[]
-  ledgerAccounts         LedgerAccount[]
-  ledgerTransactions     LedgerTransaction[]
-  wallets                Wallet[]
-  paymentIntents         PaymentIntent[]
-  paymentMethods         PaymentMethod[]
-  paymentPolicyConfigs   PaymentPolicyConfig[]
-  receipts               Receipt[]
-  autoRechargeRules      AutoRechargeRule[]
-  paymentReconciliations PaymentReconciliation[]
-  createdAt              DateTime                @default(now()) @map("created_at")
-  updatedAt              DateTime                @updatedAt @map("updated_at")
-  deletedAt              DateTime?               @map("deleted_at")
-  operatorMemberships    OperatorMembership[]
-  tariffVersions         TariffVersion[]
-  remoteCommands         RemoteCommand[]
-  reportExportJobs       ReportExportJob[]
+  id                      String                   @id @default(uuid()) @db.Uuid
+  name                    String
+  slug                    String                   @unique
+  users                   User[]
+  operators               Operator[]
+  stations                Station[]
+  auditLogs               AuditLog[]
+  outboxEvents            OutboxEvent[]
+  outboxAdminRequests     OutboxAdminRequest[]
+  processedEvents         ProcessedEvent[]
+  ledgerAccounts          LedgerAccount[]
+  ledgerTransactions      LedgerTransaction[]
+  wallets                 Wallet[]
+  paymentIntents          PaymentIntent[]
+  paymentMethods          PaymentMethod[]
+  paymentPolicyConfigs    PaymentPolicyConfig[]
+  receipts                Receipt[]
+  autoRechargeRules       AutoRechargeRule[]
+  paymentReconciliations  PaymentReconciliation[]
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime                 @updatedAt @map("updated_at")
+  deletedAt               DateTime?                @map("deleted_at")
+  operatorMemberships     OperatorMembership[]
+  tariffVersions          TariffVersion[]
+  remoteCommands          RemoteCommand[]
+  reportExportJobs        ReportExportJob[]
+  reservations            Reservation[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  notificationTemplates   NotificationTemplate[]
+  supportTickets          SupportTicket[]
+  supportMessages         SupportMessage[]
 
   version Int @default(1)
 
@@ -385,6 +443,11 @@ model User {
   operatorRolesAssigned      OperatorRoleAssignment[] @relation("OperatorRoleAssigner")
   tariffVersionsCreated      TariffVersion[]          @relation("TariffVersionCreator")
   requestedReportExportJobs  ReportExportJob[]
+  notifications              Notification[]
+  communicationPreferences   NotificationPreference[]
+  supportTicketsRequested    SupportTicket[]          @relation("SupportTicketRequester")
+  supportTicketsAssigned     SupportTicket[]          @relation("SupportTicketAssignee")
+  supportMessagesAuthored    SupportMessage[]         @relation("SupportMessageAuthor")
   isBlocked                  Boolean                  @default(false) @map("is_blocked")
   blockedAt                  DateTime?                @map("blocked_at")
   blockedReason              String?                  @map("blocked_reason")
@@ -440,6 +503,7 @@ model Vehicle {
   notes                         String?
   isDefault                     Boolean           @default(false) @map("is_default")
   chargingSessions              ChargingSession[]
+  reservations                  Reservation[]
   createdAt                     DateTime          @default(now()) @map("created_at")
   updatedAt                     DateTime          @updatedAt @map("updated_at")
   deletedAt                     DateTime?         @map("deleted_at")
@@ -493,6 +557,7 @@ model Station {
   reservations     Reservation[]
   chargingSessions ChargingSession[]
   remoteCommands   RemoteCommand[]
+  supportTickets   SupportTicket[]
   createdAt        DateTime                               @default(now()) @map("created_at")
   updatedAt        DateTime                               @updatedAt @map("updated_at")
   deletedAt        DateTime?                              @map("deleted_at")
@@ -608,24 +673,182 @@ model Tariff {
 }
 
 model Reservation {
-  id          String            @id @default(uuid()) @db.Uuid
-  userId      String            @map("user_id") @db.Uuid
-  user        User              @relation(fields: [userId], references: [id], onDelete: Restrict)
-  stationId   String            @map("station_id") @db.Uuid
-  station     Station           @relation(fields: [stationId], references: [id], onDelete: Restrict)
-  connectorId String            @map("connector_id") @db.Uuid
-  connector   Connector         @relation(fields: [connectorId], references: [id], onDelete: Restrict)
-  startsAt    DateTime          @map("starts_at")
-  expiresAt   DateTime          @map("expires_at")
-  status      ReservationStatus @default(CONFIRMED)
-  createdAt   DateTime          @default(now()) @map("created_at")
-  updatedAt   DateTime          @updatedAt @map("updated_at")
-  deletedAt   DateTime?         @map("deleted_at")
-  version     Int               @default(1)
+  id                 String            @id @default(uuid()) @db.Uuid
+  tenantId           String            @map("tenant_id") @db.Uuid
+  tenant             Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId             String            @map("user_id") @db.Uuid
+  user               User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  vehicleId          String?           @map("vehicle_id") @db.Uuid
+  vehicle            Vehicle?          @relation(fields: [vehicleId], references: [id], onDelete: Restrict)
+  stationId          String            @map("station_id") @db.Uuid
+  station            Station           @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  connectorId        String            @map("connector_id") @db.Uuid
+  connector          Connector         @relation(fields: [connectorId], references: [id], onDelete: Restrict)
+  startsAt           DateTime          @map("starts_at")
+  endsAt             DateTime          @map("ends_at")
+  arrivalDeadlineAt  DateTime          @map("arrival_deadline_at")
+  status             ReservationStatus @default(PENDING)
+  idempotencyKey     String            @map("idempotency_key") @db.VarChar(160)
+  cancellationReason String?           @map("cancellation_reason") @db.VarChar(500)
+  confirmedAt        DateTime?         @map("confirmed_at")
+  activatedAt        DateTime?         @map("activated_at")
+  completedAt        DateTime?         @map("completed_at")
+  cancelledAt        DateTime?         @map("cancelled_at")
+  expiredAt          DateTime?         @map("expired_at")
+  noShowAt           DateTime?         @map("no_show_at")
+  reminderSentAt     DateTime?         @map("reminder_sent_at")
+  chargingSession    ChargingSession?
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  deletedAt          DateTime?         @map("deleted_at")
+  version            Int               @default(1)
 
+  @@unique([tenantId, userId, idempotencyKey])
+  @@index([tenantId, status, startsAt])
   @@index([userId, status, startsAt])
-  @@index([connectorId, startsAt, expiresAt])
+  @@index([connectorId, status, startsAt, endsAt])
+  @@index([arrivalDeadlineAt, status])
+  @@index([status, reminderSentAt, startsAt])
   @@map("reservations")
+}
+
+model Notification {
+  id               String                 @id @default(uuid()) @db.Uuid
+  tenantId         String                 @map("tenant_id") @db.Uuid
+  tenant           Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId           String                 @map("user_id") @db.Uuid
+  user             User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType        String                 @map("event_type") @db.VarChar(120)
+  title            String                 @db.VarChar(160)
+  body             String                 @db.VarChar(2000)
+  data             Json?
+  deduplicationKey String                 @map("deduplication_key") @db.VarChar(200)
+  readAt           DateTime?              @map("read_at")
+  archivedAt       DateTime?              @map("archived_at")
+  expiresAt        DateTime?              @map("expires_at")
+  deliveries       NotificationDelivery[]
+  createdAt        DateTime               @default(now()) @map("created_at")
+  updatedAt        DateTime               @updatedAt @map("updated_at")
+
+  @@unique([tenantId, userId, deduplicationKey])
+  @@index([userId, readAt, createdAt])
+  @@index([tenantId, eventType, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId       String   @map("user_id") @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventType    String   @map("event_type") @db.VarChar(120)
+  inAppEnabled Boolean  @default(true) @map("in_app_enabled")
+  emailEnabled Boolean  @default(true) @map("email_enabled")
+  pushEnabled  Boolean  @default(false) @map("push_enabled")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  version      Int      @default(1)
+
+  @@unique([userId, eventType])
+  @@index([tenantId, eventType])
+  @@map("notification_preferences")
+}
+
+model NotificationTemplate {
+  id        String              @id @default(uuid()) @db.Uuid
+  tenantId  String              @map("tenant_id") @db.Uuid
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  key       String              @db.VarChar(120)
+  eventType String              @map("event_type") @db.VarChar(120)
+  channel   NotificationChannel
+  locale    String              @default("pt-BR") @db.VarChar(16)
+  subject   String?             @db.VarChar(200)
+  body      String              @db.VarChar(4000)
+  enabled   Boolean             @default(true)
+  createdAt DateTime            @default(now()) @map("created_at")
+  updatedAt DateTime            @updatedAt @map("updated_at")
+  version   Int                 @default(1)
+
+  @@unique([tenantId, key, channel, locale, version])
+  @@index([tenantId, eventType, channel, enabled])
+  @@map("notification_templates")
+}
+
+model NotificationDelivery {
+  id                String                     @id @default(uuid()) @db.Uuid
+  notificationId    String                     @map("notification_id") @db.Uuid
+  notification      Notification               @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  channel           NotificationChannel
+  status            NotificationDeliveryStatus @default(PENDING)
+  attempts          Int                        @default(0)
+  availableAt       DateTime                   @default(now()) @map("available_at")
+  deliveredAt       DateTime?                  @map("delivered_at")
+  lastError         String?                    @map("last_error") @db.VarChar(128)
+  providerMessageId String?                    @map("provider_message_id") @db.VarChar(200)
+  createdAt         DateTime                   @default(now()) @map("created_at")
+  updatedAt         DateTime                   @updatedAt @map("updated_at")
+
+  @@unique([notificationId, channel])
+  @@index([status, availableAt])
+  @@map("notification_deliveries")
+}
+
+model SupportTicket {
+  id                 String                @id @default(uuid()) @db.Uuid
+  tenantId           String                @map("tenant_id") @db.Uuid
+  tenant             Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  requesterId        String                @map("requester_id") @db.Uuid
+  requester          User                  @relation("SupportTicketRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  assignedToUserId   String?               @map("assigned_to_user_id") @db.Uuid
+  assignedTo         User?                 @relation("SupportTicketAssignee", fields: [assignedToUserId], references: [id], onDelete: SetNull)
+  stationId          String?               @map("station_id") @db.Uuid
+  station            Station?              @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  chargingSessionId  String?               @map("charging_session_id") @db.Uuid
+  chargingSession    ChargingSession?      @relation(fields: [chargingSessionId], references: [id], onDelete: SetNull)
+  referenceCode      String                @unique @map("reference_code") @db.VarChar(32)
+  category           SupportTicketCategory
+  subject            String                @db.VarChar(160)
+  status             SupportTicketStatus   @default(OPEN)
+  priority           SupportTicketPriority @default(NORMAL)
+  slaFirstResponseAt DateTime              @map("sla_first_response_at")
+  slaResolutionAt    DateTime              @map("sla_resolution_at")
+  firstRespondedAt   DateTime?             @map("first_responded_at")
+  resolvedAt         DateTime?             @map("resolved_at")
+  closedAt           DateTime?             @map("closed_at")
+  lastMessageAt      DateTime              @default(now()) @map("last_message_at")
+  messages           SupportMessage[]
+  createdAt          DateTime              @default(now()) @map("created_at")
+  updatedAt          DateTime              @updatedAt @map("updated_at")
+  deletedAt          DateTime?             @map("deleted_at")
+  version            Int                   @default(1)
+
+  @@index([tenantId, status, priority, createdAt])
+  @@index([requesterId, status, updatedAt])
+  @@index([assignedToUserId, status, slaFirstResponseAt])
+  @@index([stationId, createdAt])
+  @@index([chargingSessionId, createdAt])
+  @@map("support_tickets")
+}
+
+model SupportMessage {
+  id           String                   @id @default(uuid()) @db.Uuid
+  tenantId     String                   @map("tenant_id") @db.Uuid
+  tenant       Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  ticketId     String                   @map("ticket_id") @db.Uuid
+  ticket       SupportTicket            @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorUserId String?                  @map("author_user_id") @db.Uuid
+  author       User?                    @relation("SupportMessageAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
+  authorType   SupportMessageAuthorType @map("author_type")
+  visibility   SupportMessageVisibility @default(PUBLIC)
+  body         String                   @db.VarChar(4000)
+  createdAt    DateTime                 @default(now()) @map("created_at")
+  updatedAt    DateTime                 @updatedAt @map("updated_at")
+  deletedAt    DateTime?                @map("deleted_at")
+
+  @@index([ticketId, visibility, createdAt])
+  @@index([tenantId, createdAt])
+  @@map("support_messages")
 }
 
 model ChargingSession {
@@ -663,6 +886,9 @@ model ChargingSession {
   walletReservations WalletReservation[]
   receipt            Receipt?
   remoteCommands     RemoteCommand[]
+  reservationId      String?               @unique @map("reservation_id") @db.Uuid
+  reservation        Reservation?          @relation(fields: [reservationId], references: [id], onDelete: SetNull)
+  supportTickets     SupportTicket[]
   createdAt          DateTime              @default(now()) @map("created_at")
   updatedAt          DateTime              @updatedAt @map("updated_at")
   deletedAt          DateTime?             @map("deleted_at")

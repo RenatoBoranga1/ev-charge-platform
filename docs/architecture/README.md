@@ -11,6 +11,7 @@ arquiteturais da Solis.
 - [ADR-013 — Production-readiness foundation](adr-013-production-readiness.md)
 - [ADR-014 — Transactional Outbox worker and EventBus](adr-014-outbox-worker-event-bus.md)
 - [ADR-015 — Distributed OCPP ownership](adr-015-distributed-ocpp-ownership.md)
+- [ADR-016 — Reservations, notifications and customer support](adr-016-reservations-notifications-support.md)
 - [ADR-008 — Profile and smart garage](adr-008-profile-and-smart-garage.md)
 - [ADR-009 — Dashboard and charging history](adr-009-dashboard-and-charging-history.md)
 - [OCPP 1.6 adapter](ocpp-16-adapter.md)

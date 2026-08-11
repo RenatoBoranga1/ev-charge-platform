@@ -33,6 +33,9 @@ const navigation: NavigationItem[] = [
   { icon: '↧', label: 'Relatórios', path: '/admin/reports', permission: 'reports.read' },
   { icon: '◈', label: 'Operações', path: '/admin/operations', permission: 'operations.read' },
   { icon: '≣', label: 'Auditoria', path: '/admin/audit', permission: 'audit.read' },
+  { icon: 'R', label: 'Reservas', path: '/admin/reservations', permission: 'reservations.read' },
+  { icon: 'N', label: 'Notificacoes', path: '/admin/notifications', permission: 'notifications.read' },
+  { icon: 'S', label: 'Suporte', path: '/admin/support', permission: 'support.read' },
 ];
 
 type ThemeMode = 'dark' | 'light' | 'system';

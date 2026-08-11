@@ -582,9 +582,69 @@ export interface RoutePlannerResult {
 }
 
 export interface Reservation {
+  arrivalDeadlineAt: string;
+  cancellationReason: string | null;
+  connector: {
+    chargePointId: string;
+    code: string;
+    evseId: string;
+    id: string;
+    number: number;
+    plugType: string;
+  };
+  endsAt: string;
   id: string;
-  stationName: string;
-  connectorLabel: string;
   startsAt: string;
-  status: 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+  station: { address: string; id: string; name: string };
+  status:
+    | 'PENDING'
+    | 'CONFIRMED'
+    | 'ACTIVE'
+    | 'COMPLETED'
+    | 'CANCELLED'
+    | 'EXPIRED'
+    | 'NO_SHOW';
+  vehicle: { brand: string; id: string; model: string; nickname: string } | null;
+  version: number;
+}
+
+export interface AppNotification {
+  body: string;
+  createdAt: string;
+  eventType: string;
+  id: string;
+  readAt: string | null;
+  title: string;
+}
+
+export interface NotificationPreference {
+  emailEnabled: boolean;
+  eventType: string;
+  inAppEnabled: boolean;
+  pushEnabled: boolean;
+  version: number;
+}
+
+export type SupportTicketStatus =
+  | 'OPEN'
+  | 'IN_PROGRESS'
+  | 'WAITING_CUSTOMER'
+  | 'RESOLVED'
+  | 'CLOSED';
+
+export interface SupportTicket {
+  category: string;
+  createdAt: string;
+  id: string;
+  messages: {
+    authorType: 'DRIVER' | 'OPERATOR' | 'SYSTEM';
+    body: string;
+    createdAt: string;
+    id: string;
+  }[];
+  priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  referenceCode: string;
+  status: SupportTicketStatus;
+  subject: string;
+  version: number;
 }

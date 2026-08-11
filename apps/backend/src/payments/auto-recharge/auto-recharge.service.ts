@@ -270,7 +270,7 @@ export class AutoRechargeService {
           aggregateId: rule.id,
           aggregateType: 'AutoRechargeRule',
           eventType: 'AutoRechargeFailed',
-          payload: { failureCount, reason },
+          payload: { failureCount, reason, userId: rule.userId },
           tenantId: rule.tenantId,
         },
         client,

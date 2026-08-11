@@ -18,6 +18,8 @@ import type {
   Wallet,
   WalletTransactionPage,
   PaymentMethod,
+  AppNotification,
+  NotificationPreference,
   Reservation,
   RoutePlannerInput,
   LoginInput,
@@ -27,6 +29,7 @@ import type {
   Station,
   StationFilters,
   UserProfile,
+  SupportTicket,
   ValidatedConnector,
   VehicleCreateInput,
   VehicleListFilters,
@@ -55,8 +58,54 @@ export interface NearbyStationsOptions {
 export interface StationsApi {
   getNearby(filters: StationFilters, options?: NearbyStationsOptions): Promise<Station[]>;
   getById(stationId: string): Promise<Station>;
-  createReservation(stationId: string, connectorId: string): Promise<Reservation>;
-  listReservations(): Promise<Reservation[]>;
+}
+
+export interface CreateReservationInput {
+  connectorId: string;
+  endsAt: string;
+  idempotencyKey: string;
+  startsAt: string;
+  vehicleId?: string;
+}
+
+export interface ReservationsApi {
+  create(input: CreateReservationInput): Promise<Reservation>;
+  list(): Promise<Reservation[]>;
+  cancel(
+    reservationId: string,
+    version: number,
+    idempotencyKey: string,
+    reason?: string,
+  ): Promise<Reservation>;
+}
+
+export interface NotificationsApi {
+  list(unreadOnly?: boolean): Promise<AppNotification[]>;
+  unreadCount(): Promise<number>;
+  markRead(notificationId: string): Promise<void>;
+  markAllRead(): Promise<void>;
+  preferences(): Promise<NotificationPreference[]>;
+  updatePreference(
+    eventType: string,
+    input: Omit<NotificationPreference, 'eventType'>,
+  ): Promise<NotificationPreference>;
+}
+
+export interface CreateSupportTicketInput {
+  category: 'CHARGING' | 'PAYMENT' | 'RESERVATION' | 'STATION' | 'ACCOUNT' | 'OTHER';
+  chargingSessionId?: string;
+  message: string;
+  priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT';
+  stationId?: string;
+  subject: string;
+}
+
+export interface SupportApi {
+  create(input: CreateSupportTicketInput): Promise<SupportTicket>;
+  list(): Promise<SupportTicket[]>;
+  get(ticketId: string): Promise<SupportTicket>;
+  addMessage(ticketId: string, body: string): Promise<SupportTicket>;
+  close(ticketId: string, version: number): Promise<SupportTicket>;
 }
 
 export interface StartChargingInput {
@@ -64,6 +113,7 @@ export interface StartChargingInput {
   vehicleId: string;
   paymentMethodId: string;
   idempotencyKey: string;
+  reservationId?: string;
 }
 
 export interface ChargingApi {
@@ -163,4 +213,7 @@ export interface ApiClients {
   vehicles: VehiclesApi;
   payments: PaymentsApi;
   routePlanner: RoutePlannerProvider;
+  reservations: ReservationsApi;
+  notifications: NotificationsApi;
+  support: SupportApi;
 }

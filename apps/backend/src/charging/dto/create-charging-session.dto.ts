@@ -15,4 +15,9 @@ export class CreateChargingSessionDto {
   @IsString()
   @MaxLength(120)
   paymentMethodId?: string;
+
+  @ApiProperty({ format: 'uuid', required: false })
+  @IsOptional()
+  @IsUUID()
+  reservationId?: string;
 }
