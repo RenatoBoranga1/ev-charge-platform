@@ -36,6 +36,7 @@ const navigation: NavigationItem[] = [
   { icon: 'R', label: 'Reservas', path: '/admin/reservations', permission: 'reservations.read' },
   { icon: 'N', label: 'Notificacoes', path: '/admin/notifications', permission: 'notifications.read' },
   { icon: 'S', label: 'Suporte', path: '/admin/support', permission: 'support.read' },
+  { icon: 'AI', label: 'Recursos inteligentes', path: '/admin/smart-insights', permission: 'smart_features.read' },
 ];
 
 type ThemeMode = 'dark' | 'light' | 'system';

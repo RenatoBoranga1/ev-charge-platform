@@ -19,6 +19,8 @@ the applicable legal basis, contractual obligations and legal-hold procedure.
 | Application logs | Initial target: 30 days | Enforced by the logging platform, not the database job |
 | Traces | Initial target: 7 days | Enforced by the telemetry backend; no sensitive payload attributes |
 | Exported reports | Initial target: 7 days | Enforced by the future report storage adapter |
+| Smart recommendation evaluations | Proposed: 180 days | Stores scores and feedback only; never prompt text or requested coordinates. Not yet enforced by the retention job |
+| Smart prediction snapshots | Proposed: 365 days | Required for reconciliation and quality evaluation. Not yet enforced by the retention job |
 
 Ledger accounts, ledger transactions, ledger entries, payment intents, receipts and financial
 reconciliation records are never selected by the retention job. Charging sessions are also

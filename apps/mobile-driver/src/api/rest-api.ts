@@ -12,6 +12,10 @@ import type {
   CreateTopUpInput,
   StartChargingInput,
   StationsApi,
+  SmartApi,
+  SmartPrediction,
+  SmartPreferences,
+  SmartRecommendationsResponse,
   ReservationsApi,
   SupportApi,
   CreateReservationInput,
@@ -221,6 +225,63 @@ class RestStationsApi implements StationsApi {
     return this.client.request<Station>(`/v1/stations/${stationId}`);
   }
 
+}
+
+class RestSmartApi implements SmartApi {
+  constructor(private readonly client: RestClient) {}
+
+  recommendations(
+    filters: StationFilters,
+    location: { latitude: number; longitude: number },
+    vehicleId?: string,
+  ): Promise<SmartRecommendationsResponse> {
+    const query = new URLSearchParams({
+      distanceKm: String(filters.maximumDistanceKm),
+      latitude: String(location.latitude),
+      longitude: String(location.longitude),
+      maximumPricePerKwh: String(filters.maximumPricePerKwh),
+      minimumPowerKw: String(filters.minimumPowerKw),
+      ...(vehicleId ? { vehicleId } : {}),
+    });
+    return this.client.request(`/v1/smart/recommendations?${query}`);
+  }
+
+  async feedback(
+    eventId: string,
+    feedbackType: 'DISMISSED' | 'IGNORED' | 'SELECTED',
+    stationId?: string,
+  ): Promise<void> {
+    await this.client.request(`/v1/smart/recommendations/${eventId}/feedback`, {
+      body: JSON.stringify({ feedbackType, stationId }),
+      method: 'POST',
+    });
+  }
+
+  createPrediction(input: Parameters<SmartApi['createPrediction']>[0]): Promise<SmartPrediction> {
+    return this.client.request('/v1/smart/predictions', { body: JSON.stringify(input), method: 'POST' });
+  }
+
+  sessionPrediction(sessionId: string): Promise<SmartPrediction> {
+    return this.client.request(`/v1/smart/predictions/sessions/${sessionId}`);
+  }
+
+  preferences(): Promise<SmartPreferences> {
+    return this.client.request('/v1/smart/preferences');
+  }
+
+  updatePreferences(input: Parameters<SmartApi['updatePreferences']>[0]): Promise<SmartPreferences> {
+    return this.client.request('/v1/smart/preferences', { body: JSON.stringify(input), method: 'PATCH' });
+  }
+
+  assistant(
+    message: string,
+    location?: { latitude: number; longitude: number },
+  ): ReturnType<SmartApi['assistant']> {
+    return this.client.request('/v1/smart/assistant/messages', {
+      body: JSON.stringify({ message, ...location }),
+      method: 'POST',
+    });
+  }
 }
 
 class RestReservationsApi implements ReservationsApi {
@@ -678,5 +739,6 @@ export function createRestApiClients(baseUrl: string): ApiClients {
     reservations: new RestReservationsApi(client),
     notifications: new RestNotificationsApi(client),
     support: new RestSupportApi(client),
+    smart: new RestSmartApi(client),
   };
 }

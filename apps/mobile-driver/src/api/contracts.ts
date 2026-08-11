@@ -60,6 +60,78 @@ export interface StationsApi {
   getById(stationId: string): Promise<Station>;
 }
 
+export interface SmartRecommendation {
+  availableConnectors: number;
+  effectivePowerKw: number;
+  explanation: string[];
+  score: number;
+  station: Station;
+}
+
+export interface SmartRecommendationsResponse {
+  eventId: string;
+  fallbackUsed: boolean;
+  rankingVersion: string;
+  recommendations: SmartRecommendation[];
+}
+
+export interface SmartPrediction {
+  addedRangeKm: number | null;
+  basis: { assumptions: string[]; effectivePowerKw: number; energyKwh: number };
+  confidence: 'HIGH' | 'LOW' | 'MEDIUM';
+  expectedCost: number;
+  expectedDurationSeconds: number;
+  id: string;
+  maximumCost: number;
+  maximumDurationSeconds: number;
+  minimumCost: number;
+  minimumDurationSeconds: number;
+  predictedEnergyKwh: number;
+}
+
+export interface SmartPreferences {
+  evidence: string;
+  explicit: {
+    maximumPricePerKwh?: number;
+    preferredPlugTypes?: string[];
+    preferredStationIds?: string[];
+    typicalTargetSoc?: number;
+  };
+  inferred: { preferredStationIds: string[] };
+  personalizationEnabled: boolean;
+  recordVersion: number;
+}
+
+export interface SmartApi {
+  recommendations(
+    filters: StationFilters,
+    location: { latitude: number; longitude: number },
+    vehicleId?: string,
+  ): Promise<SmartRecommendationsResponse>;
+  feedback(
+    eventId: string,
+    feedbackType: 'DISMISSED' | 'IGNORED' | 'SELECTED',
+    stationId?: string,
+  ): Promise<void>;
+  createPrediction(input: {
+    chargingSessionId?: string;
+    connectorId: string;
+    initialSoc: number;
+    targetSoc: number;
+    vehicleId: string;
+  }): Promise<SmartPrediction>;
+  sessionPrediction(sessionId: string): Promise<SmartPrediction>;
+  preferences(): Promise<SmartPreferences>;
+  updatePreferences(input: Partial<Omit<SmartPreferences['explicit'], never>> & {
+    personalizationEnabled?: boolean;
+    recordVersion: number;
+  }): Promise<SmartPreferences>;
+  assistant(
+    message: string,
+    location?: { latitude: number; longitude: number },
+  ): Promise<{ data: unknown; intent: string; message: string; source: string }>;
+}
+
 export interface CreateReservationInput {
   connectorId: string;
   endsAt: string;
@@ -216,4 +288,5 @@ export interface ApiClients {
   reservations: ReservationsApi;
   notifications: NotificationsApi;
   support: SupportApi;
+  smart: SmartApi;
 }

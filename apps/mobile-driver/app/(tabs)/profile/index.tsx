@@ -167,6 +167,16 @@ export default function ProfileScreen() {
           onPress={() => router.push('/(tabs)/profile/settings')}
         />
         <ProfileMenuRow
+          icon="sparkles-outline"
+          label="Preferências inteligentes"
+          onPress={() => router.push('/(tabs)/profile/smart-preferences' as never)}
+        />
+        <ProfileMenuRow
+          icon="chatbubble-ellipses-outline"
+          label="Assistente Solis"
+          onPress={() => router.push('/(tabs)/profile/assistant' as never)}
+        />
+        <ProfileMenuRow
           danger
           icon="trash-outline"
           label="Excluir conta"
