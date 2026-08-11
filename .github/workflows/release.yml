@@ -149,6 +149,9 @@ jobs:
           echo "RELEASE_BUILD_TIMESTAMP=$build_date" >> "$GITHUB_ENV"
           echo "RELEASE_VERSION=$version" >> "$GITHUB_ENV"
 
+      - name: Prepare release evidence directory
+        run: mkdir -p release-artifacts
+
       - name: Generate backend SBOM
         uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
         with:

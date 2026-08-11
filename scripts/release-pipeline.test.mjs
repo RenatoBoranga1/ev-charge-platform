@@ -35,6 +35,10 @@ test('release workflow publishes commit-addressed artifacts and evidence', () =>
   assert.match(workflow, /ev-charge-platform-outbox-worker:\$GITHUB_SHA/);
   assert.match(workflow, /ev-charge-platform-simulator:\$GITHUB_SHA/);
   assert.match(workflow, /ev-charge-platform-admin-web:\$GITHUB_SHA/);
+  const evidenceDirectory = workflow.indexOf('name: Prepare release evidence directory');
+  const firstSbom = workflow.indexOf('name: Generate backend SBOM');
+  assert.ok(evidenceDirectory >= 0 && evidenceDirectory < firstSbom);
+  assert.match(workflow, /mkdir -p release-artifacts/);
   assert.match(workflow, /pnpm release:manifest/);
   assert.match(workflow, /sbom-backend\.cyclonedx\.json/);
   assert.match(workflow, /promotion-evidence/);
