@@ -47,6 +47,7 @@ export interface Environment {
   jwtAccessSecrets: RotatingSecret;
   jwtAccessTtl: string;
   logLevel: LogLevel;
+  m2mAccessTtlSeconds: number;
   maximumMoneyMinor: bigint;
   metricsAuthSecrets?: RotatingSecret;
   metricsEnabled: boolean;
@@ -556,6 +557,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       nodeEnv === 'test' ? 'error' : 'info',
       ['debug', 'info', 'warn', 'error'],
       'LOG_LEVEL',
+    ),
+    m2mAccessTtlSeconds: positiveInteger(
+      source.M2M_ACCESS_TTL_SECONDS,
+      300,
+      'M2M_ACCESS_TTL_SECONDS',
     ),
     maximumMoneyMinor,
     metricsAuthSecrets,

@@ -59,6 +59,7 @@ describeDatabase('payment reconciliation with distributed locking', () => {
     const userId = randomUUID();
     user = {
       email: `${userId}@reconciliation.solis.local`,
+      principalType: 'USER',
       role: UserRole.DRIVER,
       sub: userId,
       tenantId,

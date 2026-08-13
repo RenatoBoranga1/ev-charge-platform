@@ -539,6 +539,7 @@ export class ChargingService implements OnModuleInit, OnModuleDestroy {
 
     const user: AuthUser = {
       email: 'charger-simulator@internal',
+      principalType: 'USER',
       role: 'SYSTEM',
       sub: session.userId,
       tenantId: session.station.tenantId,

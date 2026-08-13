@@ -224,6 +224,7 @@ export class AuthService {
     return this.jwt.signAsync(
       {
         email: user.email,
+        principalType: 'USER',
         role: user.role,
         sub: user.id,
         tenantId: user.tenantId,

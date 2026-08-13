@@ -70,6 +70,7 @@ describeDatabase('charging financial authorization and settlement', () => {
     });
     const user: AuthUser = {
       email: `${id}@charging-payments.solis.local`,
+      principalType: 'USER',
       role: UserRole.DRIVER,
       sub: id,
       tenantId: station.tenantId,

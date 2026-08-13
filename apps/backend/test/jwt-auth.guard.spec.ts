@@ -49,7 +49,7 @@ describe('JwtAuthGuard', () => {
 
   it('attaches valid JWT claims to the request', async () => {
     getAllAndOverride.mockReturnValue(false);
-    const claims = { sub: 'user', tenantId: 'tenant' };
+    const claims = { email: 'user@solis.test', role: 'DRIVER', sub: 'user', tenantId: 'tenant' };
     verifyAsync.mockResolvedValue(claims);
     const { context, request } = createContext('Bearer token');
     await expect(guard.canActivate(context)).resolves.toBe(true);
@@ -58,7 +58,7 @@ describe('JwtAuthGuard', () => {
 
   it('rejects a valid token from another strict hostname tenant', async () => {
     getAllAndOverride.mockReturnValue(false);
-    verifyAsync.mockResolvedValue({ sub: 'user', tenantId: 'tenant-b' });
+    verifyAsync.mockResolvedValue({ email: 'user@solis.test', role: 'DRIVER', sub: 'user', tenantId: 'tenant-b' });
     const { context, request } = createContext('Bearer token');
     request.tenantContext = {
       binding: 'STRICT',
@@ -78,7 +78,7 @@ describe('JwtAuthGuard', () => {
       keyId: 'jwt-previous',
       value: 'previous-jwt-secret',
     };
-    const claims = { sub: 'user', tenantId: 'tenant' };
+    const claims = { email: 'user@solis.test', role: 'DRIVER', sub: 'user', tenantId: 'tenant' };
     verifyAsync.mockRejectedValueOnce(new Error('wrong current key')).mockResolvedValueOnce(claims);
 
     try {
@@ -104,7 +104,7 @@ describe('JwtAuthGuard', () => {
 
   it('rejects a valid token after the user is blocked', async () => {
     getAllAndOverride.mockReturnValue(false);
-    verifyAsync.mockResolvedValue({ sub: 'user', tenantId: 'tenant' });
+    verifyAsync.mockResolvedValue({ email: 'user@solis.test', role: 'DRIVER', sub: 'user', tenantId: 'tenant' });
     findFirst.mockResolvedValue(null);
 
     await expect(guard.canActivate(createContext('Bearer token').context)).rejects.toThrow(
@@ -120,5 +120,21 @@ describe('JwtAuthGuard', () => {
         tenantId: 'tenant',
       },
     });
+  });
+
+  it('rejects M2M tokens in user routes', async () => {
+    getAllAndOverride.mockReturnValue(false);
+    verifyAsync.mockResolvedValue({
+      credentialId: 'credential',
+      principalType: 'SERVICE_ACCOUNT',
+      scopes: ['stations:read'],
+      sub: 'service-account',
+      tenantId: 'tenant',
+    });
+
+    await expect(guard.canActivate(createContext('Bearer m2m').context)).rejects.toThrow(
+      UnauthorizedException,
+    );
+    expect(findFirst).not.toHaveBeenCalled();
   });
 });

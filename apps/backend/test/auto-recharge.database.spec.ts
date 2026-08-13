@@ -42,6 +42,7 @@ describeDatabase('automatic wallet recharge integration', () => {
     const userId = randomUUID();
     const user: AuthUser = {
       email: `${userId}@auto.solis.local`,
+      principalType: 'USER',
       role: UserRole.DRIVER,
       sub: userId,
       tenantId,

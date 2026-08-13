@@ -10,6 +10,7 @@ describe('AdminAuthService', () => {
     jest.fn<Promise<void>, [string]>();
   const revokeRefreshToken = jest.fn<Promise<void>, [string]>();
   const decode = jest.fn<unknown, [string]>();
+  const signAsync = jest.fn<Promise<string>, [unknown, unknown?]>();
   const findFirst = jest.fn<Promise<unknown>, [unknown]>();
   const service = new AdminAuthService(
     {
@@ -18,7 +19,7 @@ describe('AdminAuthService', () => {
       revokeAllRefreshTokens,
       revokeRefreshToken,
     } as never,
-    { decode } as unknown as JwtService,
+    { decode, signAsync } as unknown as JwtService,
     { operatorMembership: { findFirst } } as never,
   );
   const claims = {
@@ -40,6 +41,8 @@ describe('AdminAuthService', () => {
     revokeAllRefreshTokens.mockReset();
     revokeRefreshToken.mockReset();
     decode.mockReset();
+    signAsync.mockReset();
+    signAsync.mockResolvedValue('admin-access');
     findFirst.mockReset();
   });
 
@@ -66,7 +69,7 @@ describe('AdminAuthService', () => {
     ).resolves.toEqual({
       refreshToken: 'refresh',
       session: {
-        accessToken: 'access',
+        accessToken: 'admin-access',
         expiresInSeconds: 900,
         membership: {
           id: 'membership-1',
@@ -82,6 +85,10 @@ describe('AdminAuthService', () => {
         },
       },
     });
+    expect(signAsync).toHaveBeenCalledWith(
+      expect.objectContaining({ principalType: 'ADMIN' }),
+      expect.objectContaining({ expiresIn: '15m' }),
+    );
   });
 
   it('revokes the token family when membership is inactive', async () => {

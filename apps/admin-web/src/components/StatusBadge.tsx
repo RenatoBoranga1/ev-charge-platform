@@ -35,6 +35,7 @@ const negative = new Set([
   'FAULTED',
   'OFFLINE',
   'REJECTED',
+  'REVOKED',
   'TIMED_OUT',
 ]);
 

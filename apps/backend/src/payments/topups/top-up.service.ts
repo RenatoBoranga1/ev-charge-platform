@@ -244,6 +244,7 @@ export class TopUpService {
   private systemUser(intent: PaymentIntent): AuthUser {
     return {
       email: 'payments@internal.solis',
+      principalType: 'USER',
       role: 'SYSTEM',
       sub: intent.userId,
       tenantId: intent.tenantId,

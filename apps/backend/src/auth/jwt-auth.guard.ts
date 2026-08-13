@@ -43,6 +43,9 @@ export class JwtAuthGuard implements CanActivate {
 
     try {
       const user = await verifyAccessToken(this.jwt, token);
+      if (user.principalType === 'SERVICE_ACCOUNT' || !('email' in user)) {
+        throw new UnauthorizedException('Token M2M não é válido nesta área.');
+      }
       if (strictTenantMismatch(request.tenantContext, user.tenantId)) {
         throw new UnauthorizedException('Token não pertence ao tenant resolvido.');
       }

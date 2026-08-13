@@ -28,6 +28,7 @@ describe('AdminPermissionGuard', () => {
     header: jest.fn(),
     user: {
       email: 'operator@solis.local',
+      principalType: 'ADMIN',
       role: 'ADMIN',
       sub: 'user-1',
       tenantId: 'tenant-1',
@@ -53,6 +54,19 @@ describe('AdminPermissionGuard', () => {
     await expect(
       guard.canActivate(contextFor(anonymousRequest)),
     ).rejects.toThrow('Autenticação administrativa obrigatória.');
+    expect(findFirst).not.toHaveBeenCalled();
+  });
+
+  it('rejects a human user token on administrative routes', async () => {
+    getAllAndOverride.mockReturnValue(['stations.read']);
+    const userRequest = {
+      ...request,
+      user: { ...request.user!, principalType: 'USER' as const },
+    };
+
+    await expect(guard.canActivate(contextFor(userRequest))).rejects.toThrow(
+      'Autenticação administrativa obrigatória.',
+    );
     expect(findFirst).not.toHaveBeenCalled();
   });
 

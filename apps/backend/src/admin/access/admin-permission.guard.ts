@@ -34,7 +34,7 @@ export class AdminPermissionGuard implements CanActivate {
     if (required === undefined) return true;
 
     const request = context.switchToHttp().getRequest<AdminRequest>();
-    if (!request.user) {
+    if (!request.user || request.user.principalType !== 'ADMIN') {
       throw new UnauthorizedException('Autenticação administrativa obrigatória.');
     }
 

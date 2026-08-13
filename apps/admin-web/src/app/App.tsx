@@ -10,6 +10,7 @@ import { CommandsPage } from '../features/commands/CommandsPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DriversPage } from '../features/drivers/DriversPage';
 import { CompanyConfigurationPage } from '../features/company/CompanyConfigurationPage';
+import { ServiceAccountsPage } from '../features/integrations/ServiceAccountsPage';
 import { OperatorsPage } from '../features/operators/OperatorsPage';
 import { OperationsPage } from '../features/operations/OperationsPage';
 import { SmartInsightsPage } from '../features/smart/SmartInsightsPage';
@@ -92,6 +93,14 @@ export function App() {
                   </ProtectedRoute>
                 }
                 path="company"
+              />
+              <Route
+                element={
+                  <ProtectedRoute permission="service_accounts.read">
+                    <ServiceAccountsPage />
+                  </ProtectedRoute>
+                }
+                path="integrations"
               />
               <Route element={<PaymentsPage />} path="payments" />
               <Route

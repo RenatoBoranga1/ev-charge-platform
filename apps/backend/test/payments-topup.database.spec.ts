@@ -45,6 +45,7 @@ describeDatabase('Pix top-up, webhook and tokenized methods integration', () => 
     const id = randomUUID();
     const user: AuthUser = {
       email: `${id}@payments.solis.local`,
+      principalType: 'USER',
       role: UserRole.DRIVER,
       sub: id,
       tenantId,

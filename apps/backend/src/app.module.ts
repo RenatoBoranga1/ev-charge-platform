@@ -17,6 +17,7 @@ import { DistributedModule } from './distributed/distributed.module';
 import { DistributedRateLimiterService } from './distributed/distributed-rate-limiter.service';
 import { HealthModule } from './health/health.module';
 import { MetricsModule } from './observability/metrics/metrics.module';
+import { M2MModule } from './m2m/m2m.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { TracingModule } from './observability/tracing/tracing.module';
 import { OutboxModule } from './outbox/outbox.module';
@@ -62,6 +63,7 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     RetentionModule,
     ReportExportModule,
     DashboardModule,
+    M2MModule,
     AdminModule,
     NotificationsModule,
     OutboxModule,

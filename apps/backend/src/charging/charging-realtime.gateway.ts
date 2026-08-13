@@ -90,7 +90,12 @@ export class ChargingRealtimeGateway implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      client.data.user = await verifyAccessToken(this.jwt, token);
+      const principal = await verifyAccessToken(this.jwt, token);
+      if (principal.principalType === 'SERVICE_ACCOUNT' || !('email' in principal)) {
+        client.disconnect(true);
+        return;
+      }
+      client.data.user = principal;
     } catch {
       client.disconnect(true);
     }

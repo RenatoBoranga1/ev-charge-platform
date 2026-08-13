@@ -5,7 +5,7 @@ import { AssistantService } from '../src/smart-features/assistant/assistant.serv
 import { environment } from '../src/config/environment';
 
 describe('restricted smart assistant', () => {
-  const user = { email: 'driver@solis.local', role: 'DRIVER', sub: 'user-1', tenantId: 'tenant-1' };
+  const user = { email: 'driver@solis.local', principalType: 'USER' as const, role: 'DRIVER', sub: 'user-1', tenantId: 'tenant-1' };
   const metrics = { increment: jest.fn(), observe: jest.fn() };
   const tools = {
     detectIntent: jest.fn().mockReturnValue('recommendations'),

@@ -1010,6 +1010,7 @@ export class AdminOperationsService {
 
     const domainUser: AuthUser = {
       email: session.user.email,
+      principalType: 'ADMIN',
       role: session.user.role,
       sub: session.user.id,
       tenantId: user.tenantId,
@@ -1223,6 +1224,7 @@ export class AdminOperationsService {
       payment.id,
       {
         email: payment.user.email,
+        principalType: 'ADMIN',
         role: payment.user.role,
         sub: payment.user.id,
         tenantId: admin.tenantId,

@@ -28,7 +28,7 @@ export class AdminAuthService {
     if (!user) throw new UnauthorizedException('Sessão administrativa inválida.');
     return {
       refreshToken: authSession.tokens.refreshToken,
-      session: await this.toSession(authSession.tokens.accessToken, user),
+      session: await this.toSession(await this.signAdminAccessToken(user), user),
     };
   }
 
@@ -41,7 +41,7 @@ export class AdminAuthService {
     if (!user) throw new UnauthorizedException('Sessão administrativa inválida.');
     return {
       refreshToken: tokens.refreshToken,
-      session: await this.toSession(tokens.accessToken, user),
+      session: await this.toSession(await this.signAdminAccessToken(user), user),
     };
   }
 
@@ -85,5 +85,21 @@ export class AdminAuthService {
         tenantName: membership.tenant.name,
       },
     };
+  }
+
+  private signAdminAccessToken(user: AuthUser): Promise<string> {
+    return this.jwt.signAsync(
+      {
+        email: user.email,
+        principalType: 'ADMIN',
+        role: user.role,
+        sub: user.sub,
+        tenantId: user.tenantId,
+      },
+      {
+        algorithm: 'HS256',
+        expiresIn: '15m',
+      },
+    );
   }
 }

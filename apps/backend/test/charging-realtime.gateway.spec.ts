@@ -12,6 +12,7 @@ import { RuntimeStateService } from '../src/runtime/runtime-state.service';
 describe('ChargingRealtimeGateway', () => {
   const user: AuthUser = {
     email: 'driver@solis.local',
+    principalType: 'USER',
     role: 'DRIVER',
     sub: 'user-1',
     tenantId: 'tenant-1',
@@ -67,6 +68,26 @@ describe('ChargingRealtimeGateway', () => {
       handshake: { auth: {} },
     } as never);
     expect(disconnect).toHaveBeenCalledWith(true);
+  });
+
+  it('rejects an M2M principal on the human realtime channel', async () => {
+    verifyAsync.mockResolvedValue({
+      credentialId: 'credential',
+      principalType: 'SERVICE_ACCOUNT',
+      scopes: ['sessions:read'],
+      sub: 'service-account',
+      tenantId: 'tenant-1',
+    });
+    const socket = {
+      data: {},
+      disconnect: jest.fn(),
+      handshake: { auth: { token: 'm2m-token' } },
+    };
+
+    await gateway.handleConnection(socket as never);
+
+    expect(socket.disconnect).toHaveBeenCalledWith(true);
+    expect(socket.data).toEqual({});
   });
 
   it('authenticates and immediately recovers current metrics on subscribe', async () => {

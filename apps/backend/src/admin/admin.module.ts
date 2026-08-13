@@ -3,6 +3,8 @@ import { AuthModule } from '../auth/auth.module';
 import { ChargingModule } from '../charging/charging.module';
 import { OutboxModule } from '../outbox/outbox.module';
 import { PaymentsModule } from '../payments/payments.module';
+import { M2MModule } from '../m2m/m2m.module';
+import { ServiceAccountService } from '../m2m/service-account.service';
 import { AdminPermissionGuard } from './access/admin-permission.guard';
 import { AdminAuthController } from './access/admin-auth.controller';
 import { AdminAuthService } from './access/admin-auth.service';
@@ -15,6 +17,7 @@ import { AdminOperationsService } from './admin-operations.service';
 import { AdminAuditService } from './audit/admin-audit.service';
 import { TenantConfigurationController } from './enterprise/tenant-configuration.controller';
 import { TenantConfigurationService } from './enterprise/tenant-configuration.service';
+import { ServiceAccountController } from './enterprise/service-account.controller';
 
 @Module({
   controllers: [
@@ -23,8 +26,9 @@ import { TenantConfigurationService } from './enterprise/tenant-configuration.se
     AdminOutboxController,
     AdminRuntimeOperationsController,
     TenantConfigurationController,
+    ServiceAccountController,
   ],
-  imports: [AuthModule, ChargingModule, OutboxModule, PaymentsModule],
+  imports: [AuthModule, ChargingModule, M2MModule, OutboxModule, PaymentsModule],
   providers: [
     AdminAuditService,
     AdminAuthService,
@@ -33,6 +37,7 @@ import { TenantConfigurationService } from './enterprise/tenant-configuration.se
     AdminPermissionGuard,
     AdminRuntimeOperationsService,
     TenantConfigurationService,
+    ServiceAccountService,
   ],
 })
 export class AdminModule {}

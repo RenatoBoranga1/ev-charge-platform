@@ -15,8 +15,8 @@ describeDatabase('support database integration', () => {
   const tenantId = '20202020-2020-4020-8020-202020202020';
   const driverId = randomUUID();
   const operatorId = randomUUID();
-  const driver: AuthUser = { email: 'driver@phase8.local', role: 'DRIVER', sub: driverId, tenantId };
-  const operator: AuthUser = { email: 'operator@phase8.local', role: 'OPERATOR', sub: operatorId, tenantId };
+  const driver: AuthUser = { email: 'driver@phase8.local', principalType: 'USER', role: 'DRIVER', sub: driverId, tenantId };
+  const operator: AuthUser = { email: 'operator@phase8.local', principalType: 'USER', role: 'OPERATOR', sub: operatorId, tenantId };
   const ticketIds: string[] = [];
 
   beforeAll(async () => {

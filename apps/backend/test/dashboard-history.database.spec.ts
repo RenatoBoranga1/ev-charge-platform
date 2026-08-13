@@ -36,6 +36,7 @@ describeDatabase('Dashboard and charging history database integration', () => {
   const otherVehicleId = randomUUID();
   const authUser: AuthUser = {
     email: 'marina.souza@example.com',
+    principalType: 'USER',
     role: UserRole.DRIVER,
     sub: ids.user,
     tenantId: ids.tenant,

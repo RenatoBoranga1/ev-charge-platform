@@ -7,6 +7,7 @@ import { AdminOperationsService } from '../src/admin/admin-operations.service';
 describe('AdminOperationsService remote command idempotency', () => {
   const user = {
     email: 'admin@solis.local',
+    principalType: 'ADMIN' as const,
     role: 'ADMIN',
     sub: 'admin-user',
     tenantId: 'tenant-1',

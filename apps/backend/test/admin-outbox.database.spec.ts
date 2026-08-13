@@ -21,6 +21,7 @@ describeDatabase('AdminOutboxService persistence and idempotency', () => {
   const userId = randomUUID();
   const user: AuthUser = {
     email: 'operator@outbox.test',
+    principalType: 'ADMIN',
     role: UserRole.ADMIN,
     sub: userId,
     tenantId,

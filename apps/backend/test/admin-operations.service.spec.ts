@@ -6,6 +6,7 @@ import { AdminOperationsService } from '../src/admin/admin-operations.service';
 describe('AdminOperationsService operator safety', () => {
   const admin = {
     email: 'admin@solis.local',
+    principalType: 'ADMIN' as const,
     role: 'ADMIN',
     sub: 'admin-user',
     tenantId: 'tenant-1',

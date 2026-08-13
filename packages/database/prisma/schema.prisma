@@ -403,6 +403,24 @@ enum AuditOutcome {
   FAILED
 }
 
+enum ServiceAccountStatus {
+  ACTIVE
+  DISABLED
+  REVOKED
+}
+
+enum ServiceAccountCredentialStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum M2MScope {
+  STATIONS_READ
+  SESSIONS_READ
+  RESERVATIONS_READ
+  REPORTS_READ
+}
+
 model Tenant {
   id                        String                     @id @default(uuid()) @db.Uuid
   name                      String
@@ -456,6 +474,7 @@ model Tenant {
   ocppTransactions          OcppTransaction[]
   ocppMessages              OcppMessage[]
   paymentWebhookEvents      PaymentWebhookEvent[]
+  serviceAccounts           ServiceAccount[]
 
   version Int @default(1)
 
@@ -582,6 +601,10 @@ model User {
   supportMessagesAuthored    SupportMessage[]           @relation("SupportMessageAuthor")
   smartRecommendationEvents  SmartRecommendationEvent[]
   smartPredictionSnapshots   SmartPredictionSnapshot[]
+  serviceAccountsCreated     ServiceAccount[]           @relation("ServiceAccountCreator")
+  serviceAccountsDisabled    ServiceAccount[]           @relation("ServiceAccountDisabler")
+  serviceAccountsRevoked     ServiceAccount[]           @relation("ServiceAccountRevoker")
+  serviceCredentialsRevoked  ServiceAccountCredential[] @relation("ServiceCredentialRevoker")
   isBlocked                  Boolean                    @default(false) @map("is_blocked")
   blockedAt                  DateTime?                  @map("blocked_at")
   blockedReason              String?                    @map("blocked_reason")
@@ -611,6 +634,58 @@ model RefreshToken {
   @@index([userId, familyId])
   @@index([expiresAt, revokedAt])
   @@map("refresh_tokens")
+}
+
+model ServiceAccount {
+  id                String               @id @default(uuid()) @db.Uuid
+  tenantId          String               @map("tenant_id") @db.Uuid
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name              String               @db.VarChar(120)
+  description       String?              @db.VarChar(500)
+  status            ServiceAccountStatus @default(ACTIVE)
+  scopes            M2MScope[]
+  createdByUserId   String               @map("created_by_user_id") @db.Uuid
+  createdByUser     User                 @relation("ServiceAccountCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  disabledAt        DateTime?            @map("disabled_at")
+  disabledByUserId  String?              @map("disabled_by_user_id") @db.Uuid
+  disabledByUser    User?                @relation("ServiceAccountDisabler", fields: [disabledByUserId], references: [id], onDelete: SetNull)
+  revokedAt         DateTime?            @map("revoked_at")
+  revokedByUserId   String?              @map("revoked_by_user_id") @db.Uuid
+  revokedByUser     User?                @relation("ServiceAccountRevoker", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+  revocationReason  String?              @map("revocation_reason") @db.VarChar(500)
+  lastUsedAt        DateTime?            @map("last_used_at")
+  credentials       ServiceAccountCredential[]
+  createdAt         DateTime             @default(now()) @map("created_at")
+  updatedAt         DateTime             @updatedAt @map("updated_at")
+  version           Int                  @default(1)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, status])
+  @@index([createdByUserId])
+  @@map("service_accounts")
+}
+
+model ServiceAccountCredential {
+  id                 String                         @id @default(uuid()) @db.Uuid
+  serviceAccountId   String                         @map("service_account_id") @db.Uuid
+  serviceAccount     ServiceAccount                 @relation(fields: [serviceAccountId], references: [id], onDelete: Cascade)
+  clientId           String                         @unique @map("client_id") @db.VarChar(96)
+  secretHash         String                         @map("secret_hash")
+  status             ServiceAccountCredentialStatus @default(ACTIVE)
+  expiresAt          DateTime?                      @map("expires_at")
+  lastUsedAt         DateTime?                      @map("last_used_at")
+  revokedAt          DateTime?                      @map("revoked_at")
+  revokedByUserId    String?                        @map("revoked_by_user_id") @db.Uuid
+  revokedByUser      User?                          @relation("ServiceCredentialRevoker", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+  rotationParentId   String?                        @map("rotation_parent_id") @db.Uuid
+  rotationParent     ServiceAccountCredential?      @relation("ServiceCredentialRotation", fields: [rotationParentId], references: [id], onDelete: SetNull)
+  rotatedCredentials ServiceAccountCredential[]     @relation("ServiceCredentialRotation")
+  createdAt          DateTime                       @default(now()) @map("created_at")
+
+  @@index([serviceAccountId, status, expiresAt])
+  @@index([revokedByUserId])
+  @@index([rotationParentId])
+  @@map("service_account_credentials")
 }
 
 model Vehicle {

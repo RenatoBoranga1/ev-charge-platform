@@ -67,6 +67,7 @@ describe('ReportExportService', () => {
   );
   const user = {
     email: 'admin@solis.local',
+    principalType: 'ADMIN' as const,
     role: 'ADMIN',
     sub: '22222222-2222-4222-8222-222222222222',
     tenantId: '33333333-3333-4333-8333-333333333333',

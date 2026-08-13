@@ -26,6 +26,7 @@ describeDatabase('Profile and smart garage database integration', () => {
   const userId = randomUUID();
   const authUser: AuthUser = {
     email: 'phase3.integration@solis.local',
+    principalType: 'USER',
     role: UserRole.DRIVER,
     sub: userId,
     tenantId,

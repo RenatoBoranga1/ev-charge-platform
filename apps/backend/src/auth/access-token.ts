@@ -1,6 +1,6 @@
 import type { JwtService } from '@nestjs/jwt';
 
-import type { AuthUser } from './auth-user';
+import type { AccessPrincipal } from './auth-user';
 import { environment } from '../config/environment';
 import { activeSecretVersions, type RotatingSecret } from '../config/secrets/secrets-provider';
 
@@ -8,11 +8,11 @@ export async function verifyAccessToken(
   jwt: JwtService,
   token: string,
   secrets: RotatingSecret = environment.jwtAccessSecrets,
-): Promise<AuthUser> {
+): Promise<AccessPrincipal> {
   let failure: unknown;
   for (const version of activeSecretVersions(secrets)) {
     try {
-      return await jwt.verifyAsync<AuthUser>(token, {
+      return await jwt.verifyAsync<AccessPrincipal>(token, {
         algorithms: ['HS256'],
         secret: version.value,
       });

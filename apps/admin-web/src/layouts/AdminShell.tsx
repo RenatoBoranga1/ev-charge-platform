@@ -39,6 +39,7 @@ const navigation: NavigationItem[] = [
   { icon: 'S', label: 'Suporte', path: '/admin/support', permission: 'support.read' },
   { icon: 'AI', label: 'Recursos inteligentes', path: '/admin/smart-insights', permission: 'smart_features.read' },
   { icon: 'E', label: 'Empresa', path: '/admin/company', permission: 'tenant_configuration.read' },
+  { icon: 'M2M', label: 'Integrações', path: '/admin/integrations', permission: 'service_accounts.read' },
 ];
 
 function BrandSymbol({ url }: { url: string | null }) {

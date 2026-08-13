@@ -38,6 +38,7 @@ describeDatabase('immutable ledger and wallet PostgreSQL integration', () => {
     const id = randomUUID();
     const user: AuthUser = {
       email: `${id}@phase5.solis.local`,
+      principalType: 'USER',
       role: UserRole.DRIVER,
       sub: id,
       tenantId,

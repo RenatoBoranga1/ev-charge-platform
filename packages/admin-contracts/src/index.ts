@@ -68,6 +68,9 @@ export const adminPermissions = [
   'tenant_features.manage',
   'tenant_quotas.read',
   'tenant_quotas.manage',
+  'service_accounts.read',
+  'service_accounts.manage',
+  'service_accounts.credentials.rotate',
 ] as const;
 
 export type AdminPermission = (typeof adminPermissions)[number];
@@ -94,6 +97,7 @@ export const permissionsByRole: Record<AdminRole, readonly AdminPermission[]> = 
     (permission) =>
       !permission.startsWith('users.') &&
       !permission.startsWith('tenant_') &&
+      !permission.startsWith('service_accounts.') &&
       permission !== 'payments.refund' &&
       permission !== 'audit.read',
   ),
@@ -175,6 +179,65 @@ export interface AdminMetric {
   label: string;
   value: number | string;
   trend?: number | null;
+}
+
+export const m2mScopes = [
+  'stations:read',
+  'sessions:read',
+  'reservations:read',
+  'reports:read',
+] as const;
+
+export type M2MScope = (typeof m2mScopes)[number];
+export type ServiceAccountStatus = 'ACTIVE' | 'DISABLED' | 'REVOKED';
+export type ServiceAccountCredentialStatus = 'ACTIVE' | 'REVOKED';
+
+export interface ServiceAccountCredentialView {
+  clientId: string;
+  createdAt: string;
+  expiresAt: string | null;
+  id: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  status: ServiceAccountCredentialStatus;
+}
+
+export interface ServiceAccountView {
+  createdAt: string;
+  description: string | null;
+  id: string;
+  lastUsedAt: string | null;
+  name: string;
+  revokedAt: string | null;
+  scopes: M2MScope[];
+  status: ServiceAccountStatus;
+  updatedAt: string;
+  version: number;
+}
+
+export interface ServiceAccountDetail extends ServiceAccountView {
+  credentials: ServiceAccountCredentialView[];
+}
+
+export interface CreatedServiceAccountCredential {
+  clientId: string;
+  credentialId: string;
+  expiresAt: string | null;
+  clientSecret: string;
+}
+
+export interface M2MTokenRequest {
+  client_id: string;
+  client_secret: string;
+  grant_type: 'client_credentials';
+  scope?: string;
+}
+
+export interface M2MTokenResponse {
+  access_token: string;
+  expires_in: number;
+  scope: string;
+  token_type: 'Bearer';
 }
 
 export const tenantFeatureKeys = [

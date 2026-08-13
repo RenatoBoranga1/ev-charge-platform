@@ -157,6 +157,8 @@ hierarquia de recarga, tarifas versionadas, sessões, comandos remotos,
 motoristas, pagamentos/estornos, conciliação, operadores, auditoria e CSV. O
 Swagger em `/docs` contém o contrato executável.
 
+Service Accounts tenant-scoped e credenciais rotacionáveis formam a base M2M da futura Public API. O tenant e os scopes são derivados exclusivamente da credencial; `tenantId` enviado pelo consumidor nunca seleciona contexto. Secrets Argon2id aparecem uma única vez no portal **Integrações**, e revogação/desativação é verificada online. Consulte `docs/architecture/adr-020-m2m-service-accounts.md` e `docs/admin/service-accounts.md`.
+
 A arquitetura, papéis, procedimentos e ameaças estão documentados em
 `docs/architecture/adr-011-admin-operations-portal.md`, `docs/admin` e
 `docs/security/admin-portal-threat-model.md`. O PR permanece draft enquanto as
