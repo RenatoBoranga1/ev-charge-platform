@@ -15,6 +15,8 @@ arquiteturais da Solis.
 - [ADR-017 — Deterministic smart features and restricted assistant](adr-017-deterministic-smart-features.md)
 - [ADR-018 — Enterprise multitenancy and public-platform foundation](adr-018-enterprise-multitenancy-public-platform.md)
 - [ADR-019 — Tenant white label, feature flags and quotas](adr-019-tenant-white-label-features-quotas.md)
+- [ADR-020 — M2M Service Accounts](adr-020-m2m-service-accounts.md)
+- [ADR-021 — Public API, external webhooks and TypeScript SDK](adr-021-public-api-webhooks-sdk.md)
 - [ADR-008 — Profile and smart garage](adr-008-profile-and-smart-garage.md)
 - [ADR-009 — Dashboard and charging history](adr-009-dashboard-and-charging-history.md)
 - [OCPP 1.6 adapter](ocpp-16-adapter.md)

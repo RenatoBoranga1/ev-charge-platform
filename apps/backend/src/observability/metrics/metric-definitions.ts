@@ -78,6 +78,8 @@ export const metricDefinitions = {
   payment_intents_total: counter('Payment intents.', ['result']),
   payment_reconciliation_mismatches: gauge('Open payment reconciliation mismatches.'),
   payment_webhook_duplicates_total: counter('Duplicate payment webhooks.'),
+  public_api_rate_limit_hits_total: counter('Public API requests rejected by the distributed rate limit.'),
+  public_api_requests_total: counter('Public API requests by bounded resource and result.', ['resource', 'result']),
   process_uptime_seconds: gauge('Backend process uptime in seconds.'),
   redis_errors_total: counter('Redis operation failures.', ['operation']),
   redis_latency_seconds: histogram('Redis operation latency.', ['operation', 'result']),
@@ -97,6 +99,9 @@ export const metricDefinitions = {
   smart_recommendation_fallbacks_total: counter('Smart recommendation fallbacks.', ['reason']),
   smart_recommendations_total: counter('Smart recommendation outcomes.', ['result']),
   wallet_reservation_failures_total: counter('Wallet reservation failures.', ['reason']),
+  webhook_deliveries_total: counter('External webhook delivery outcomes.', ['event', 'result']),
+  webhook_delivery_duration_seconds: histogram('External webhook delivery duration.', ['result']),
+  webhook_dlq_deliveries: gauge('External webhook deliveries currently in the dead-letter queue.'),
 } as const satisfies Record<string, MetricDefinition>;
 
 export type MetricName = keyof typeof metricDefinitions;

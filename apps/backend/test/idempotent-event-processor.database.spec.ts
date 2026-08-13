@@ -138,4 +138,23 @@ describeDatabase('IdempotentEventProcessor persistence', () => {
     );
     await expect(prisma.processedEvent.count({ where: { tenantId } })).resolves.toBe(0);
   });
+
+  it('acknowledges an event for a tenant that no longer exists without running effects', async () => {
+    const handler = jest.fn(effectHandler('projection.orphaned'));
+
+    await expect(
+      processor.process(
+        'billing.projection',
+        envelope({ tenantId: randomUUID(), eventId: randomUUID() }),
+        handler,
+      ),
+    ).resolves.toMatchObject({
+      duplicate: false,
+      orphaned: true,
+      result: { ignored: 'tenant_not_found' },
+    });
+
+    expect(handler).not.toHaveBeenCalled();
+    await expect(prisma.auditLog.count({ where: { tenantId } })).resolves.toBe(0);
+  });
 });

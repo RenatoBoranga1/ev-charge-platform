@@ -1,0 +1,82 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Solis Public API",
+    "version": "1.0.0",
+    "description": "Tenant-scoped API authenticated exclusively with OAuth2 Client Credentials."
+  },
+  "servers": [{ "url": "https://api.solis.example" }],
+  "components": {
+    "securitySchemes": {
+      "m2mBearer": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "Station": {
+        "type": "object",
+        "required": ["id", "name", "status"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "name": { "type": "string" },
+          "status": { "type": "string" },
+          "city": { "type": "string" },
+          "state": { "type": "string" },
+          "latitude": { "type": "string" },
+          "longitude": { "type": "string" }
+        }
+      },
+      "Connector": {
+        "type": "object",
+        "required": ["id", "code", "status"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "code": { "type": "string" },
+          "status": { "type": "string" },
+          "plugType": { "type": "string" },
+          "maximumPowerKw": { "type": "string" }
+        }
+      },
+      "ChargingSession": {
+        "type": "object",
+        "required": ["id", "status", "stationId", "connectorId"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "type": "string" },
+          "stationId": { "type": "string", "format": "uuid" },
+          "connectorId": { "type": "string", "format": "uuid" },
+          "energyKwh": { "type": "string", "nullable": true },
+          "totalAmount": { "type": "string", "nullable": true }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "required": ["id", "status", "amountMinor", "currency"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "type": "string" },
+          "amountMinor": { "type": "integer" },
+          "currency": { "type": "string" },
+          "chargingSessionId": { "type": "string", "format": "uuid", "nullable": true }
+        }
+      },
+      "RemoteCommand": {
+        "type": "object",
+        "required": ["id", "status", "type"],
+        "properties": {
+          "id": { "type": "string", "format": "uuid" },
+          "status": { "type": "string" },
+          "type": { "type": "string", "enum": ["REMOTE_START", "REMOTE_STOP"] }
+        }
+      }
+    }
+  },
+  "security": [{ "m2mBearer": [] }],
+  "paths": {
+    "/v1/public/stations": { "get": { "operationId": "listStations", "x-solis-scope": "stations:read", "responses": { "200": { "description": "Cursor page of stations" } } } },
+    "/v1/public/stations/{id}": { "get": { "operationId": "getStation", "x-solis-scope": "stations:read", "responses": { "200": { "description": "Station detail" } } } },
+    "/v1/public/connectors": { "get": { "operationId": "listConnectors", "x-solis-scope": "connectors:read", "responses": { "200": { "description": "Cursor page of connectors" } } } },
+    "/v1/public/charging-sessions": { "get": { "operationId": "listChargingSessions", "x-solis-scope": "sessions:read", "responses": { "200": { "description": "Cursor page of sessions" } } } },
+    "/v1/public/charging-sessions/{id}": { "get": { "operationId": "getChargingSession", "x-solis-scope": "sessions:read", "responses": { "200": { "description": "Charging session" } } } },
+    "/v1/public/payments": { "get": { "operationId": "listPayments", "x-solis-scope": "payments:read", "responses": { "200": { "description": "Cursor page of payments" } } } },
+    "/v1/public/remote-commands": { "post": { "operationId": "createRemoteCommand", "x-solis-scope": "sessions:write", "parameters": [{ "in": "header", "name": "Idempotency-Key", "required": true, "schema": { "type": "string", "maxLength": 160 } }], "responses": { "201": { "description": "Idempotent command result" } } } }
+  }
+}

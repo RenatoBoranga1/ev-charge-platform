@@ -416,9 +416,35 @@ enum ServiceAccountCredentialStatus {
 
 enum M2MScope {
   STATIONS_READ
+  CONNECTORS_READ
   SESSIONS_READ
+  SESSIONS_WRITE
   RESERVATIONS_READ
+  PAYMENTS_READ
   REPORTS_READ
+}
+
+enum WebhookEndpointStatus {
+  ACTIVE
+  DISABLED
+  REVOKED
+}
+
+enum WebhookEventType {
+  CHARGING_SESSION_STARTED
+  CHARGING_SESSION_UPDATED
+  CHARGING_SESSION_COMPLETED
+  CHARGER_STATUS_CHANGED
+  PAYMENT_COMPLETED
+  PAYMENT_FAILED
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  PROCESSING
+  DELIVERED
+  FAILED
+  DEAD_LETTER
 }
 
 model Tenant {
@@ -475,6 +501,9 @@ model Tenant {
   ocppMessages              OcppMessage[]
   paymentWebhookEvents      PaymentWebhookEvent[]
   serviceAccounts           ServiceAccount[]
+  webhookEndpoints          WebhookEndpoint[]
+  webhookDeliveries         WebhookDelivery[]
+  webhookRedeliveryRequests WebhookRedeliveryRequest[]
 
   version Int @default(1)
 
@@ -543,11 +572,11 @@ model TenantQuota {
   key                     TenantQuotaKey
   limit                   Int
   period                  TenantQuotaPeriod @default(STATIC)
-  warningThresholdPercent Int                @default(80) @map("warning_threshold_percent")
-  enforced                Boolean            @default(true)
-  createdAt               DateTime           @default(now()) @map("created_at")
-  updatedAt               DateTime           @updatedAt @map("updated_at")
-  version                 Int                @default(1)
+  warningThresholdPercent Int               @default(80) @map("warning_threshold_percent")
+  enforced                Boolean           @default(true)
+  createdAt               DateTime          @default(now()) @map("created_at")
+  updatedAt               DateTime          @updatedAt @map("updated_at")
+  version                 Int               @default(1)
 
   @@unique([tenantId, key])
   @@index([tenantId, enforced])
@@ -605,6 +634,7 @@ model User {
   serviceAccountsDisabled    ServiceAccount[]           @relation("ServiceAccountDisabler")
   serviceAccountsRevoked     ServiceAccount[]           @relation("ServiceAccountRevoker")
   serviceCredentialsRevoked  ServiceAccountCredential[] @relation("ServiceCredentialRevoker")
+  webhookEndpointsCreated    WebhookEndpoint[]          @relation("WebhookEndpointCreator")
   isBlocked                  Boolean                    @default(false) @map("is_blocked")
   blockedAt                  DateTime?                  @map("blocked_at")
   blockedReason              String?                    @map("blocked_reason")
@@ -637,27 +667,28 @@ model RefreshToken {
 }
 
 model ServiceAccount {
-  id                String               @id @default(uuid()) @db.Uuid
-  tenantId          String               @map("tenant_id") @db.Uuid
-  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  name              String               @db.VarChar(120)
-  description       String?              @db.VarChar(500)
-  status            ServiceAccountStatus @default(ACTIVE)
-  scopes            M2MScope[]
-  createdByUserId   String               @map("created_by_user_id") @db.Uuid
-  createdByUser     User                 @relation("ServiceAccountCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  disabledAt        DateTime?            @map("disabled_at")
-  disabledByUserId  String?              @map("disabled_by_user_id") @db.Uuid
-  disabledByUser    User?                @relation("ServiceAccountDisabler", fields: [disabledByUserId], references: [id], onDelete: SetNull)
-  revokedAt         DateTime?            @map("revoked_at")
-  revokedByUserId   String?              @map("revoked_by_user_id") @db.Uuid
-  revokedByUser     User?                @relation("ServiceAccountRevoker", fields: [revokedByUserId], references: [id], onDelete: SetNull)
-  revocationReason  String?              @map("revocation_reason") @db.VarChar(500)
-  lastUsedAt        DateTime?            @map("last_used_at")
-  credentials       ServiceAccountCredential[]
-  createdAt         DateTime             @default(now()) @map("created_at")
-  updatedAt         DateTime             @updatedAt @map("updated_at")
-  version           Int                  @default(1)
+  id               String                     @id @default(uuid()) @db.Uuid
+  tenantId         String                     @map("tenant_id") @db.Uuid
+  tenant           Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name             String                     @db.VarChar(120)
+  description      String?                    @db.VarChar(500)
+  status           ServiceAccountStatus       @default(ACTIVE)
+  scopes           M2MScope[]
+  createdByUserId  String                     @map("created_by_user_id") @db.Uuid
+  createdByUser    User                       @relation("ServiceAccountCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  disabledAt       DateTime?                  @map("disabled_at")
+  disabledByUserId String?                    @map("disabled_by_user_id") @db.Uuid
+  disabledByUser   User?                      @relation("ServiceAccountDisabler", fields: [disabledByUserId], references: [id], onDelete: SetNull)
+  revokedAt        DateTime?                  @map("revoked_at")
+  revokedByUserId  String?                    @map("revoked_by_user_id") @db.Uuid
+  revokedByUser    User?                      @relation("ServiceAccountRevoker", fields: [revokedByUserId], references: [id], onDelete: SetNull)
+  revocationReason String?                    @map("revocation_reason") @db.VarChar(500)
+  lastUsedAt       DateTime?                  @map("last_used_at")
+  credentials      ServiceAccountCredential[]
+  remoteCommands   RemoteCommand[]            @relation("RemoteCommandServiceAccount")
+  createdAt        DateTime                   @default(now()) @map("created_at")
+  updatedAt        DateTime                   @updatedAt @map("updated_at")
+  version          Int                        @default(1)
 
   @@unique([tenantId, name])
   @@index([tenantId, status])
@@ -1618,41 +1649,44 @@ model TariffVersion {
 }
 
 model RemoteCommand {
-  id                String              @id @default(uuid()) @db.Uuid
-  tenantId          String              @map("tenant_id") @db.Uuid
-  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  stationId         String?             @map("station_id") @db.Uuid
-  station           Station?            @relation(fields: [stationId], references: [id], onDelete: Restrict)
-  chargePointId     String?             @map("charge_point_id") @db.Uuid
-  chargePoint       ChargePoint?        @relation(fields: [chargePointId], references: [id], onDelete: Restrict)
-  connectorId       String?             @map("connector_id") @db.Uuid
-  connector         Connector?          @relation(fields: [connectorId], references: [id], onDelete: Restrict)
-  chargingSessionId String?             @map("charging_session_id") @db.Uuid
-  chargingSession   ChargingSession?    @relation(fields: [chargingSessionId], references: [id], onDelete: Restrict)
-  createdByUserId   String              @map("created_by_user_id") @db.Uuid
-  createdByUser     User                @relation("RemoteCommandCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  type              RemoteCommandType
-  status            RemoteCommandStatus @default(CREATED)
-  idempotencyKey    String              @map("idempotency_key")
-  requestHash       String              @map("request_hash")
-  reason            String
-  payload           Json?
-  result            Json?
-  errorCode         String?             @map("error_code")
-  errorMessage      String?             @map("error_message")
-  correlationId     String              @map("correlation_id")
-  timeoutAt         DateTime            @map("timeout_at")
-  queuedAt          DateTime?           @map("queued_at")
-  sentAt            DateTime?           @map("sent_at")
-  completedAt       DateTime?           @map("completed_at")
-  createdAt         DateTime            @default(now()) @map("created_at")
-  updatedAt         DateTime            @updatedAt @map("updated_at")
-  version           Int                 @default(1)
+  id                        String              @id @default(uuid()) @db.Uuid
+  tenantId                  String              @map("tenant_id") @db.Uuid
+  tenant                    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  stationId                 String?             @map("station_id") @db.Uuid
+  station                   Station?            @relation(fields: [stationId], references: [id], onDelete: Restrict)
+  chargePointId             String?             @map("charge_point_id") @db.Uuid
+  chargePoint               ChargePoint?        @relation(fields: [chargePointId], references: [id], onDelete: Restrict)
+  connectorId               String?             @map("connector_id") @db.Uuid
+  connector                 Connector?          @relation(fields: [connectorId], references: [id], onDelete: Restrict)
+  chargingSessionId         String?             @map("charging_session_id") @db.Uuid
+  chargingSession           ChargingSession?    @relation(fields: [chargingSessionId], references: [id], onDelete: Restrict)
+  createdByUserId           String?             @map("created_by_user_id") @db.Uuid
+  createdByUser             User?               @relation("RemoteCommandCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  createdByServiceAccountId String?             @map("created_by_service_account_id") @db.Uuid
+  createdByServiceAccount   ServiceAccount?     @relation("RemoteCommandServiceAccount", fields: [createdByServiceAccountId], references: [id], onDelete: Restrict)
+  type                      RemoteCommandType
+  status                    RemoteCommandStatus @default(CREATED)
+  idempotencyKey            String              @map("idempotency_key")
+  requestHash               String              @map("request_hash")
+  reason                    String
+  payload                   Json?
+  result                    Json?
+  errorCode                 String?             @map("error_code")
+  errorMessage              String?             @map("error_message")
+  correlationId             String              @map("correlation_id")
+  timeoutAt                 DateTime            @map("timeout_at")
+  queuedAt                  DateTime?           @map("queued_at")
+  sentAt                    DateTime?           @map("sent_at")
+  completedAt               DateTime?           @map("completed_at")
+  createdAt                 DateTime            @default(now()) @map("created_at")
+  updatedAt                 DateTime            @updatedAt @map("updated_at")
+  version                   Int                 @default(1)
 
   @@unique([tenantId, idempotencyKey])
   @@index([tenantId, status, createdAt])
   @@index([chargePointId, status, createdAt])
   @@index([chargingSessionId, createdAt])
+  @@index([createdByServiceAccountId, createdAt])
   @@map("remote_commands")
 }
 
@@ -1682,35 +1716,128 @@ model AuditLog {
 }
 
 model OutboxEvent {
-  id            String               @id @default(uuid()) @db.Uuid
-  tenantId      String               @map("tenant_id") @db.Uuid
-  tenant        Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  aggregateType String               @map("aggregate_type")
-  aggregateId   String               @map("aggregate_id")
-  eventType     String               @map("event_type")
-  schemaVersion Int                  @default(1) @map("schema_version")
-  payload       Json
-  correlationId String?              @map("correlation_id")
-  status        OutboxStatus         @default(PENDING)
-  occurredAt    DateTime             @default(now()) @map("occurred_at")
-  availableAt   DateTime             @default(now()) @map("available_at")
-  lockedAt      DateTime?            @map("locked_at")
-  lockedBy      String?              @map("locked_by")
-  lockExpiresAt DateTime?            @map("lock_expires_at")
-  publishedAt   DateTime?            @map("published_at")
-  attempts      Int                  @default(0)
-  lastError     String?              @map("last_error")
-  discardedAt   DateTime?            @map("discarded_at")
-  discardedBy   String?              @map("discarded_by") @db.Uuid
-  discardReason String?              @map("discard_reason")
-  adminRequests OutboxAdminRequest[]
-  createdAt     DateTime             @default(now()) @map("created_at")
+  id                String               @id @default(uuid()) @db.Uuid
+  tenantId          String               @map("tenant_id") @db.Uuid
+  tenant            Tenant               @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  aggregateType     String               @map("aggregate_type")
+  aggregateId       String               @map("aggregate_id")
+  eventType         String               @map("event_type")
+  schemaVersion     Int                  @default(1) @map("schema_version")
+  payload           Json
+  correlationId     String?              @map("correlation_id")
+  status            OutboxStatus         @default(PENDING)
+  occurredAt        DateTime             @default(now()) @map("occurred_at")
+  availableAt       DateTime             @default(now()) @map("available_at")
+  lockedAt          DateTime?            @map("locked_at")
+  lockedBy          String?              @map("locked_by")
+  lockExpiresAt     DateTime?            @map("lock_expires_at")
+  publishedAt       DateTime?            @map("published_at")
+  attempts          Int                  @default(0)
+  lastError         String?              @map("last_error")
+  discardedAt       DateTime?            @map("discarded_at")
+  discardedBy       String?              @map("discarded_by") @db.Uuid
+  discardReason     String?              @map("discard_reason")
+  adminRequests     OutboxAdminRequest[]
+  webhookDeliveries WebhookDelivery[]
+  createdAt         DateTime             @default(now()) @map("created_at")
 
   @@index([status, availableAt, occurredAt])
   @@index([lockedBy, lockExpiresAt])
   @@index([tenantId, aggregateType, aggregateId])
   @@index([tenantId, status, discardedAt, occurredAt])
   @@map("outbox_events")
+}
+
+model WebhookEndpoint {
+  id               String                @id @default(uuid()) @db.Uuid
+  tenantId         String                @map("tenant_id") @db.Uuid
+  tenant           Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name             String                @db.VarChar(120)
+  url              String                @db.VarChar(2048)
+  status           WebhookEndpointStatus @default(ACTIVE)
+  eventTypes       WebhookEventType[]    @map("event_types")
+  secretCiphertext String                @map("secret_ciphertext")
+  secretIv         String                @map("secret_iv") @db.VarChar(64)
+  secretTag        String                @map("secret_tag") @db.VarChar(64)
+  secretKeyId      String                @map("secret_key_id") @db.VarChar(64)
+  createdByUserId  String                @map("created_by_user_id") @db.Uuid
+  createdByUser    User                  @relation("WebhookEndpointCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  disabledAt       DateTime?             @map("disabled_at")
+  revokedAt        DateTime?             @map("revoked_at")
+  lastDeliveredAt  DateTime?             @map("last_delivered_at")
+  deliveries       WebhookDelivery[]
+  createdAt        DateTime              @default(now()) @map("created_at")
+  updatedAt        DateTime              @updatedAt @map("updated_at")
+  version          Int                   @default(1)
+
+  @@unique([tenantId, name])
+  @@index([tenantId, status])
+  @@index([createdByUserId])
+  @@map("webhook_endpoints")
+}
+
+model WebhookDelivery {
+  id                 String                     @id @default(uuid()) @db.Uuid
+  tenantId           String                     @map("tenant_id") @db.Uuid
+  tenant             Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  endpointId         String                     @map("endpoint_id") @db.Uuid
+  endpoint           WebhookEndpoint            @relation(fields: [endpointId], references: [id], onDelete: Restrict)
+  outboxEventId      String                     @map("outbox_event_id") @db.Uuid
+  outboxEvent        OutboxEvent                @relation(fields: [outboxEventId], references: [id], onDelete: Restrict)
+  eventType          WebhookEventType           @map("event_type")
+  payload            Json
+  status             WebhookDeliveryStatus      @default(PENDING)
+  attempts           Int                        @default(0)
+  availableAt        DateTime                   @default(now()) @map("available_at")
+  lockedAt           DateTime?                  @map("locked_at")
+  lockedBy           String?                    @map("locked_by") @db.VarChar(128)
+  lockExpiresAt      DateTime?                  @map("lock_expires_at")
+  responseStatus     Int?                       @map("response_status")
+  lastError          String?                    @map("last_error") @db.VarChar(256)
+  deliveredAt        DateTime?                  @map("delivered_at")
+  attemptsHistory    WebhookDeliveryAttempt[]
+  redeliveryRequests WebhookRedeliveryRequest[]
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  updatedAt          DateTime                   @updatedAt @map("updated_at")
+
+  @@unique([endpointId, outboxEventId])
+  @@index([status, availableAt, createdAt])
+  @@index([tenantId, endpointId, createdAt])
+  @@index([lockedBy, lockExpiresAt])
+  @@map("webhook_deliveries")
+}
+
+model WebhookDeliveryAttempt {
+  id             String          @id @default(uuid()) @db.Uuid
+  deliveryId     String          @map("delivery_id") @db.Uuid
+  delivery       WebhookDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  attemptNumber  Int             @map("attempt_number")
+  responseStatus Int?            @map("response_status")
+  errorCode      String?         @map("error_code") @db.VarChar(128)
+  durationMs     Int             @map("duration_ms")
+  startedAt      DateTime        @map("started_at")
+  completedAt    DateTime        @map("completed_at")
+
+  @@unique([deliveryId, attemptNumber])
+  @@index([deliveryId, completedAt])
+  @@map("webhook_delivery_attempts")
+}
+
+model WebhookRedeliveryRequest {
+  id             String          @id @default(uuid()) @db.Uuid
+  tenantId       String          @map("tenant_id") @db.Uuid
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  deliveryId     String          @map("delivery_id") @db.Uuid
+  delivery       WebhookDelivery @relation(fields: [deliveryId], references: [id], onDelete: Restrict)
+  actorId        String          @map("actor_id") @db.Uuid
+  idempotencyKey String          @map("idempotency_key") @db.VarChar(160)
+  requestHash    String          @map("request_hash") @db.Char(64)
+  result         Json
+  createdAt      DateTime        @default(now()) @map("created_at")
+
+  @@unique([tenantId, idempotencyKey])
+  @@index([deliveryId, createdAt])
+  @@map("webhook_redelivery_requests")
 }
 
 model OutboxAdminRequest {

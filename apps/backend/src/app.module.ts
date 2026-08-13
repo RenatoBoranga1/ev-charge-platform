@@ -22,6 +22,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { TracingModule } from './observability/tracing/tracing.module';
 import { OutboxModule } from './outbox/outbox.module';
 import { PaymentsModule } from './payments/payments.module';
+import { PublicApiModule } from './public-api/public-api.module';
 import { RedisModule } from './redis/redis.module';
 import { ReportExportModule } from './report-exports/report-export.module';
 import { RetentionModule } from './retention/retention.module';
@@ -40,6 +41,7 @@ import { TenancyModule } from './tenancy/tenancy.module';
 import { TenantResolutionMiddleware } from './tenancy/tenant-resolution.middleware';
 import { UsersModule } from './users/users.module';
 import { VehiclesModule } from './vehicles/vehicles.module';
+import { WebhooksModule } from './webhooks/webhooks.module';
 
 @Module({
   imports: [
@@ -76,6 +78,8 @@ import { VehiclesModule } from './vehicles/vehicles.module';
     ChargingHistoryModule,
     ChargingModule,
     PaymentsModule,
+    PublicApiModule,
+    WebhooksModule,
     SupportModule,
     SmartFeaturesModule,
     HealthModule,

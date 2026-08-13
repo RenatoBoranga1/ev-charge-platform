@@ -31,7 +31,9 @@ export class TenantQuotaService {
     requested = 1,
   ): Promise<void> {
     await transaction.$queryRaw(Prisma.sql`
-      SELECT pg_advisory_xact_lock(hashtextextended(${`tenant-quota:${tenantId}:${key}`}, 0))
+      SELECT pg_advisory_xact_lock(
+        hashtextextended(${`tenant-quota:${tenantId}:${key}`}, 0)
+      )::text AS "lock"
     `);
     const quota = await transaction.tenantQuota.findUnique({
       where: { tenantId_key: { key, tenantId } },

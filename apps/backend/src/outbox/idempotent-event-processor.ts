@@ -12,6 +12,7 @@ const maximumResultBytes = 64 * 1024;
 
 export interface EventProcessingReceipt {
   duplicate: boolean;
+  orphaned?: boolean;
   processedAt: Date;
   result: Prisma.JsonValue | null;
 }
@@ -58,9 +59,21 @@ export class IdempotentEventProcessor {
     const { hash } = serializeEventEnvelope(event);
     const receipt = await this.prisma.$transaction(
       async (transaction) => {
-        await transaction.$executeRaw(
-          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${consumer}:${event.eventId}`}, 0))`,
+        await transaction.$queryRaw<{ locked: string }[]>(
+          Prisma.sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${consumer}:${event.eventId}`}, 0))::text AS locked`,
         );
+        const tenant = await transaction.tenant.findUnique({
+          select: { id: true },
+          where: { id: event.tenantId },
+        });
+        if (!tenant) {
+          return {
+            duplicate: false,
+            orphaned: true,
+            processedAt: new Date(),
+            result: { ignored: 'tenant_not_found' },
+          };
+        }
         const existing = await transaction.processedEvent.findUnique({
           where: {
             consumerName_eventId: {
@@ -98,7 +111,7 @@ export class IdempotentEventProcessor {
     );
     applicationMetrics.increment('event_consumer_processed_total', {
       consumer,
-      result: receipt.duplicate ? 'duplicate' : 'processed',
+      result: receipt.orphaned ? 'orphaned' : receipt.duplicate ? 'duplicate' : 'processed',
     });
     return receipt;
   }

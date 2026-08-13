@@ -76,7 +76,10 @@ export class M2MScopeGuard implements CanActivate {
         source: 'JWT',
         tenantId: principal.tenantId,
       };
-      updateObservabilityContext({ tenantId: principal.tenantId });
+      updateObservabilityContext({
+        serviceAccountId: principal.sub,
+        tenantId: principal.tenantId,
+      });
       return true;
     } catch (error) {
       if (error instanceof ForbiddenException) throw error;

@@ -153,7 +153,13 @@ describeDatabase('OCPP 1.6J central system integration', () => {
   const messageRateLimitKey =
     'solis:rate-limit:v1:ocpp_message:' +
     createHash('sha256').update('SOLIS-OCPP-001').digest('hex');
-  const service = new Ocpp16CentralSystemService(prisma, relay, ownership, rateLimiter);
+  const service = new Ocpp16CentralSystemService(
+    prisma,
+    relay,
+    ownership,
+    rateLimiter,
+    { publish: jest.fn().mockResolvedValue(undefined) },
+  );
   const clients: TestChargePoint[] = [];
   const receivedEvents: ChargerEvent[] = [];
   let port: number;

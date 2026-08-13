@@ -27,6 +27,15 @@ export class RequestLoggingMiddleware implements NestMiddleware {
         route = `${request.baseUrl}${declaredRoute.path}`;
       }
       applicationMetrics.recordHttp(request.method, route, response.statusCode, durationMs / 1_000);
+      if (request.path.startsWith('/v1/public/')) {
+        const resource = request.path.split('/').filter(Boolean).at(2) ?? 'unknown';
+        applicationMetrics.increment('public_api_requests_total', {
+          resource: ['charging-sessions', 'connectors', 'payments', 'remote-commands', 'stations'].includes(resource)
+            ? resource
+            : 'unknown',
+          result: response.statusCode < 400 ? 'success' : 'error',
+        });
+      }
       this.logger.event(response.statusCode >= 500 ? 'error' : 'info', 'http.request.complete', {
         durationMs: Number(durationMs.toFixed(3)),
         method: request.method,

@@ -265,6 +265,8 @@ Comandos principais de evidência operacional:
 
     pnpm test:operations
     pnpm e2e:operations
+    pnpm e2e:m2m
+    pnpm e2e:public-api
     pnpm e2e:resilience
     pnpm load:smoke
     pnpm db:backup

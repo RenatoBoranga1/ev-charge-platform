@@ -9,9 +9,12 @@ export const RequireM2MScopes = (
 ): MethodDecorator & ClassDecorator => SetMetadata(m2mScopesMetadata, scopes);
 
 const databaseByContract: Record<M2MScope, DatabaseM2MScope> = {
+  'connectors:read': DatabaseM2MScope.CONNECTORS_READ,
+  'payments:read': DatabaseM2MScope.PAYMENTS_READ,
   'reports:read': DatabaseM2MScope.REPORTS_READ,
   'reservations:read': DatabaseM2MScope.RESERVATIONS_READ,
   'sessions:read': DatabaseM2MScope.SESSIONS_READ,
+  'sessions:write': DatabaseM2MScope.SESSIONS_WRITE,
   'stations:read': DatabaseM2MScope.STATIONS_READ,
 };
 

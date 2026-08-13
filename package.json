@@ -27,6 +27,7 @@
     "e2e:phase8": "node scripts/e2e-phase8-flow.mjs",
     "e2e:phase9": "node scripts/e2e-phase9-flow.mjs",
     "e2e:m2m": "node scripts/e2e-m2m.mjs",
+    "e2e:public-api": "node scripts/e2e-public-api.mjs",
     "e2e:resilience": "node scripts/e2e-resilience.mjs",
     "test:operations": "node --test scripts/*.test.mjs",
     "db:backup": "node scripts/backup-database.mjs",

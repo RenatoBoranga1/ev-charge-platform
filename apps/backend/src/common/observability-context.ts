@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 export interface ObservabilityContext {
   correlationId?: string;
   operatorId?: string;
+  serviceAccountId?: string;
   spanId?: string;
   tenantId?: string;
   traceId?: string;

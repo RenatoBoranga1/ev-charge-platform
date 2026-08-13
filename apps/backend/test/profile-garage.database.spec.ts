@@ -64,6 +64,7 @@ describeDatabase('Profile and smart garage database integration', () => {
     await prisma.auditLog.deleteMany({ where: { tenantId } });
     await prisma.processedEvent.deleteMany({ where: { tenantId } });
     await prisma.outboxEvent.deleteMany({ where: { tenantId } });
+    await prisma.processedEvent.deleteMany({ where: { tenantId } });
     await prisma.vehicle.deleteMany({ where: { userId } });
     await prisma.user.update({
       data: {

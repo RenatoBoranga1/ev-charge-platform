@@ -48,6 +48,7 @@ export interface Environment {
   jwtAccessTtl: string;
   logLevel: LogLevel;
   m2mAccessTtlSeconds: number;
+  publicApiRateLimitPerMinute: number;
   maximumMoneyMinor: bigint;
   metricsAuthSecrets?: RotatingSecret;
   metricsEnabled: boolean;
@@ -120,6 +121,12 @@ export interface Environment {
   tracingEnabled: boolean;
   tracingSampleRatio: number;
   trustProxyHops: number;
+  webhookBaseBackoffMs: number;
+  webhookEncryptionSecrets: RotatingSecret;
+  webhookMaxAttempts: number;
+  webhookMaxBackoffMs: number;
+  webhookPollIntervalMs: number;
+  webhookTimeoutMs: number;
 }
 
 function positiveInteger(value: string | undefined, fallback: number, name: string): number {
@@ -333,6 +340,12 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     secrets,
     'CSRF_SECRET',
     'development-csrf-secret-change-me-now',
+    deployed,
+  );
+  const webhookEncryptionSecrets = requiredSecret(
+    secrets,
+    'WEBHOOK_ENCRYPTION_KEY',
+    'development-webhook-encryption-key-change-me',
     deployed,
   );
   const metricsAuthSecrets = metricsEnabled
@@ -563,6 +576,11 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
       300,
       'M2M_ACCESS_TTL_SECONDS',
     ),
+    publicApiRateLimitPerMinute: positiveInteger(
+      source.PUBLIC_API_RATE_LIMIT_PER_MINUTE,
+      120,
+      'PUBLIC_API_RATE_LIMIT_PER_MINUTE',
+    ),
     maximumMoneyMinor,
     metricsAuthSecrets,
     metricsEnabled,
@@ -748,6 +766,32 @@ export function loadEnvironment(source: EnvironmentSource = process.env): Enviro
     tracingEnabled,
     tracingSampleRatio: fraction(source.TRACING_SAMPLE_RATIO, 0.1, 'TRACING_SAMPLE_RATIO'),
     trustProxyHops,
+    webhookBaseBackoffMs: positiveInteger(
+      source.WEBHOOK_BASE_BACKOFF_MS,
+      1_000,
+      'WEBHOOK_BASE_BACKOFF_MS',
+    ),
+    webhookEncryptionSecrets,
+    webhookMaxAttempts: positiveInteger(
+      source.WEBHOOK_MAX_ATTEMPTS,
+      8,
+      'WEBHOOK_MAX_ATTEMPTS',
+    ),
+    webhookMaxBackoffMs: positiveInteger(
+      source.WEBHOOK_MAX_BACKOFF_MS,
+      5 * 60_000,
+      'WEBHOOK_MAX_BACKOFF_MS',
+    ),
+    webhookPollIntervalMs: positiveInteger(
+      source.WEBHOOK_POLL_INTERVAL_MS,
+      1_000,
+      'WEBHOOK_POLL_INTERVAL_MS',
+    ),
+    webhookTimeoutMs: positiveInteger(
+      source.WEBHOOK_TIMEOUT_MS,
+      5_000,
+      'WEBHOOK_TIMEOUT_MS',
+    ),
   };
 }
 

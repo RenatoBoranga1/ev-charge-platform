@@ -71,6 +71,9 @@ export const adminPermissions = [
   'service_accounts.read',
   'service_accounts.manage',
   'service_accounts.credentials.rotate',
+  'webhooks.read',
+  'webhooks.manage',
+  'webhooks.redeliver',
 ] as const;
 
 export type AdminPermission = (typeof adminPermissions)[number];
@@ -98,6 +101,7 @@ export const permissionsByRole: Record<AdminRole, readonly AdminPermission[]> = 
       !permission.startsWith('users.') &&
       !permission.startsWith('tenant_') &&
       !permission.startsWith('service_accounts.') &&
+      !permission.startsWith('webhooks.') &&
       permission !== 'payments.refund' &&
       permission !== 'audit.read',
   ),
@@ -183,8 +187,11 @@ export interface AdminMetric {
 
 export const m2mScopes = [
   'stations:read',
+  'connectors:read',
   'sessions:read',
+  'sessions:write',
   'reservations:read',
+  'payments:read',
   'reports:read',
 ] as const;
 
@@ -238,6 +245,52 @@ export interface M2MTokenResponse {
   expires_in: number;
   scope: string;
   token_type: 'Bearer';
+}
+
+export const publicWebhookEventTypes = [
+  'charging.session.started',
+  'charging.session.updated',
+  'charging.session.completed',
+  'charger.status.changed',
+  'payment.completed',
+  'payment.failed',
+] as const;
+export type PublicWebhookEventType = (typeof publicWebhookEventTypes)[number];
+export type WebhookEndpointStatus = 'ACTIVE' | 'DISABLED' | 'REVOKED';
+export type WebhookDeliveryStatus = 'PENDING' | 'PROCESSING' | 'DELIVERED' | 'FAILED' | 'DEAD_LETTER';
+
+export interface WebhookEndpointView {
+  createdAt: string;
+  eventTypes: PublicWebhookEventType[];
+  id: string;
+  lastDeliveredAt: string | null;
+  name: string;
+  status: WebhookEndpointStatus;
+  updatedAt: string;
+  url: string;
+  version: number;
+}
+
+export interface CreatedWebhookSecret {
+  endpoint: WebhookEndpointView;
+  secret: string;
+}
+
+export interface WebhookDeliveryView {
+  attempts: number;
+  createdAt: string;
+  deliveredAt: string | null;
+  endpointId: string;
+  eventType: PublicWebhookEventType;
+  id: string;
+  lastError: string | null;
+  responseStatus: number | null;
+  status: WebhookDeliveryStatus;
+}
+
+export interface PublicCursorPage<T> {
+  data: T[];
+  meta: { hasMore: boolean; nextCursor: string | null };
 }
 
 export const tenantFeatureKeys = [

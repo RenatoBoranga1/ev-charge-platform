@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@solis/database';
 import { SafeLogger } from '../../common/safe-logger';
 import { applicationMetrics } from '../../observability/metrics/prometheus-metrics.service';
 import { RedisService } from '../../redis/redis.service';
@@ -204,6 +205,8 @@ export class RedisStreamsConsumer {
         applicationMetrics.increment('event_consumer_failures_total', { consumer });
         this.logger.event('error', 'event.consumer.failed', {
           consumer,
+          errorCode:
+            error instanceof Prisma.PrismaClientKnownRequestError ? error.code : undefined,
           errorName: error instanceof Error ? error.name : 'UnknownError',
           messageId,
         });

@@ -18,12 +18,20 @@
       "outputs": []
     },
     "test": {
+      "dependsOn": ["^build"],
       "env": [
         "DATABASE_URL",
         "PAYMENTS_MODE",
         "PAYMENT_WEBHOOK_SECRET",
+        "PUBLIC_API_RATE_LIMIT_PER_MINUTE",
         "REDIS_URL",
-        "RUN_DB_TESTS"
+        "RUN_DB_TESTS",
+        "WEBHOOK_BASE_BACKOFF_MS",
+        "WEBHOOK_ENCRYPTION_KEY",
+        "WEBHOOK_MAX_ATTEMPTS",
+        "WEBHOOK_MAX_BACKOFF_MS",
+        "WEBHOOK_POLL_INTERVAL_MS",
+        "WEBHOOK_TIMEOUT_MS"
       ],
       "outputs": ["coverage/**"]
     }

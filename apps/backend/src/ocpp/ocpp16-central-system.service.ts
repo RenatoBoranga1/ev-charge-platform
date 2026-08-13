@@ -25,6 +25,7 @@ import { ChargerEventRelay } from '../charging/gateway/charger-event-relay';
 import { SafeLogger } from '../common/safe-logger';
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
+import { DomainEventPublisher } from '../outbox/domain-event-publisher';
 import {
   type ChargePointOwnership,
   ChargePointOwnershipService,
@@ -142,6 +143,7 @@ export class Ocpp16CentralSystemService
     private readonly events: ChargerEventRelay,
     private readonly ownership: ChargePointOwnershipService,
     private readonly rateLimiter: DistributedRateLimiterService,
+    private readonly outbox: DomainEventPublisher,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -683,7 +685,7 @@ export class Ocpp16CentralSystemService
         heartbeatSchema.parse(payload);
         return { currentTime: new Date().toISOString() };
       case 'StatusNotification':
-        return this.handleStatusNotification(context, payload);
+        return this.handleStatusNotification(context, payload, correlationId);
       case 'Authorize':
         return this.handleAuthorize(context, payload);
       case 'StartTransaction':
@@ -700,14 +702,25 @@ export class Ocpp16CentralSystemService
   private async handleStatusNotification(
     context: ConnectionContext,
     raw: OcppJsonObject,
+    correlationId: string,
   ): Promise<OcppJsonObject> {
     const payload = statusNotificationSchema.parse(raw);
     const connectorStatus = this.mapConnectorStatus(payload.status);
     const chargePointStatus = this.mapChargePointStatus(payload.status);
     if (payload.connectorId === 0) {
-      await this.prisma.chargePoint.update({
-        data: { status: chargePointStatus, version: { increment: 1 } },
-        where: { id: context.chargePointId },
+      await this.prisma.$transaction(async (transaction) => {
+        const updated = await transaction.chargePoint.update({
+          data: { status: chargePointStatus, version: { increment: 1 } },
+          where: { id: context.chargePointId },
+        });
+        await this.outbox.publish({
+          aggregateId: updated.id,
+          aggregateType: 'ChargePoint',
+          correlationId,
+          eventType: 'ChargePointStatusChanged',
+          payload: { status: updated.status, version: updated.version },
+          tenantId: context.tenantId,
+        }, transaction);
       });
       return {};
     }
@@ -725,20 +738,28 @@ export class Ocpp16CentralSystemService
         'Connector does not belong to this charge point.',
       );
     }
-    await this.prisma.$transaction([
-      this.prisma.connector.update({
+    await this.prisma.$transaction(async (transaction) => {
+      const updated = await transaction.connector.update({
         data: { status: connectorStatus, version: { increment: 1 } },
         where: { id: connector.id },
-      }),
-      this.prisma.evse.update({
+      });
+      await transaction.evse.update({
         data: { status: connectorStatus, version: { increment: 1 } },
         where: { id: connector.evseId },
-      }),
-      this.prisma.chargePoint.update({
+      });
+      await transaction.chargePoint.update({
         data: { status: chargePointStatus, version: { increment: 1 } },
         where: { id: context.chargePointId },
-      }),
-    ]);
+      });
+      await this.outbox.publish({
+        aggregateId: updated.id,
+        aggregateType: 'Connector',
+        correlationId,
+        eventType: 'ConnectorStatusChanged',
+        payload: { from: connector.status, to: updated.status, version: updated.version },
+        tenantId: context.tenantId,
+      }, transaction);
+    });
     return {};
   }
 

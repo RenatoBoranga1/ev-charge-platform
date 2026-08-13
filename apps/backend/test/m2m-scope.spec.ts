@@ -10,8 +10,11 @@ import {
 
 describe('M2M scope catalog', () => {
   it('maps the typed contract to database values without duplicates', () => {
-    expect(toDatabaseScopes(['stations:read', 'stations:read', 'reports:read'])).toEqual([
+    expect(toDatabaseScopes(['stations:read', 'stations:read', 'connectors:read', 'sessions:write', 'payments:read', 'reports:read'])).toEqual([
       DatabaseM2MScope.STATIONS_READ,
+      DatabaseM2MScope.CONNECTORS_READ,
+      DatabaseM2MScope.SESSIONS_WRITE,
+      DatabaseM2MScope.PAYMENTS_READ,
       DatabaseM2MScope.REPORTS_READ,
     ]);
     expect(

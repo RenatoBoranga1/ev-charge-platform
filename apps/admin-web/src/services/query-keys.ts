@@ -42,3 +42,8 @@ export const adminServiceAccountKeys = {
   detail: (tenantId: string, id: string) =>
     ['admin', tenantId, 'service-accounts', id] as const,
 };
+export const adminWebhookKeys = {
+  all: (tenantId: string) => ['admin', tenantId, 'webhooks'] as const,
+  deliveries: (tenantId: string, endpointId: string) =>
+    ['admin', tenantId, 'webhooks', endpointId, 'deliveries'] as const,
+};

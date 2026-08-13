@@ -33,6 +33,7 @@ x-backend-environment: &backend-environment
   PAYMENT_WEBHOOK_SECRET: local-compose-payment-webhook-secret-change-me
   PAYMENT_WEBHOOK_TOLERANCE_SECONDS: '300'
   PORT: '8000'
+  PUBLIC_API_RATE_LIMIT_PER_MINUTE: '120'
   REDIS_URL: redis://redis:6379
   REPORT_DIRECTORY: /app/.local/reports
   REPORT_EXPORT_BATCH_SIZE: '500'
@@ -45,6 +46,13 @@ x-backend-environment: &backend-environment
   SEED_DEMO_DATA: 'true'
   SIMULATOR_SCENARIO: normal
   SIMULATOR_SECRET: local-simulator-secret
+  WEBHOOK_BASE_BACKOFF_MS: '1000'
+  WEBHOOK_ENCRYPTION_KEY: local-compose-webhook-encryption-key-change-me
+  WEBHOOK_ENCRYPTION_KEY_ID: local-compose-current
+  WEBHOOK_MAX_ATTEMPTS: '8'
+  WEBHOOK_MAX_BACKOFF_MS: '300000'
+  WEBHOOK_POLL_INTERVAL_MS: '1000'
+  WEBHOOK_TIMEOUT_MS: '5000'
 
 x-app-hardening: &app-hardening
   cap_drop:

@@ -352,6 +352,7 @@ export class AdminOperationsService {
                     maximumPowerKw: true,
                     plugType: true,
                     status: true,
+                    version: true,
                   },
                 },
                 id: true,
@@ -601,25 +602,35 @@ export class AdminOperationsService {
       where: { deletedAt: null, id, evse: { chargePoint: { station: { tenantId } } } },
     });
     if (!connector) throw new NotFoundException('Conector não encontrado.');
-    const changed = await this.prisma.connector.updateMany({
-      data: { status: input.status, version: { increment: 1 } },
-      where: { id, version: input.version },
+    return this.prisma.$transaction(async (transaction) => {
+      const changed = await transaction.connector.updateMany({
+        data: { status: input.status, version: { increment: 1 } },
+        where: { id, version: input.version },
+      });
+      if (changed.count !== 1) {
+        throw new ConflictException('O conector foi alterado por outro operador.');
+      }
+      const updated = await transaction.connector.findUniqueOrThrow({ where: { id } });
+      await this.audit.record({
+        action: 'CONNECTOR_STATUS_CHANGED',
+        after: updated,
+        before: connector,
+        correlationId: context.correlationId,
+        entityId: id,
+        entityType: 'Connector',
+        tenantId,
+        userId,
+      }, transaction);
+      await this.outbox.publish({
+        aggregateId: id,
+        aggregateType: 'Connector',
+        correlationId: context.correlationId,
+        eventType: 'ConnectorStatusChanged',
+        payload: { from: connector.status, to: updated.status, version: updated.version },
+        tenantId,
+      }, transaction);
+      return updated;
     });
-    if (changed.count !== 1) {
-      throw new ConflictException('O conector foi alterado por outro operador.');
-    }
-    const updated = await this.prisma.connector.findUniqueOrThrow({ where: { id } });
-    await this.audit.record({
-      action: 'CONNECTOR_STATUS_CHANGED',
-      after: updated,
-      before: connector,
-      correlationId: context.correlationId,
-      entityId: id,
-      entityType: 'Connector',
-      tenantId,
-      userId,
-    });
-    return updated;
   }
 
   async listTariffs(tenantId: string, query: AdminListQueryDto) {

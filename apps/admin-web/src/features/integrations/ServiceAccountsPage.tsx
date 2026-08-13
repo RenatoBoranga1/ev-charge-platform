@@ -17,8 +17,13 @@ import { EmptyState, ErrorState, LoadingState } from '../../components/States';
 import { StatusBadge } from '../../components/StatusBadge';
 import { adminRequest } from '../../services/api';
 import { adminServiceAccountKeys } from '../../services/query-keys';
+import { DeveloperDocsPanel } from './DeveloperDocsPanel';
+import { WebhooksPanel } from './WebhooksPanel';
 
 const scopeLabels: Record<M2MScope, { description: string; label: string }> = {
+  'connectors:read': { description: 'Consultar conectores e disponibilidade.', label: 'Conectores: leitura' },
+  'payments:read': { description: 'Consultar dados de cobranca permitidos.', label: 'Pagamentos: leitura' },
+  'sessions:write': { description: 'Iniciar e parar sessoes autorizadas.', label: 'Sessoes: comandos' },
   'reports:read': { description: 'Consultar relatórios autorizados.', label: 'Relatórios: leitura' },
   'reservations:read': { description: 'Consultar reservas do tenant.', label: 'Reservas: leitura' },
   'sessions:read': { description: 'Consultar sessões de recarga.', label: 'Sessões: leitura' },
@@ -316,6 +321,8 @@ export function ServiceAccountsPage() {
         </section>
         {selectedId ? <AccountDetails accountId={selectedId} canManage={hasPermission('service_accounts.manage')} canRotate={hasPermission('service_accounts.credentials.rotate')} tenantId={tenantId} /> : <EmptyState message="Selecione uma Service Account para visualizar detalhes e credenciais." title="Detalhes da integração" />}
       </div>
+      {hasPermission('webhooks.read') ? <WebhooksPanel /> : null}
+      <DeveloperDocsPanel />
     </div>
   );
 }

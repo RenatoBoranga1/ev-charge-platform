@@ -20,6 +20,7 @@ function productionEnvironment(): Record<string, string> {
     REQUIRE_TLS: 'true',
     SIMULATOR_SECRET: secure('s'),
     TRUST_PROXY_HOPS: '1',
+    WEBHOOK_ENCRYPTION_KEY: secure('w'),
   };
 }
 
@@ -209,6 +210,16 @@ describe('loadEnvironment', () => {
         PAYMENT_WEBHOOK_SECRET: undefined,
       }),
     ).toThrow('Sandbox payments require PAYMENT_WEBHOOK_SECRET.');
+  });
+
+  it('requires dedicated webhook encryption material in deployed environments', () => {
+    const input = productionEnvironment();
+    delete input.WEBHOOK_ENCRYPTION_KEY;
+    expect(() => loadEnvironment(input)).toThrow(
+      'WEBHOOK_ENCRYPTION_KEY is required in staging and production.',
+    );
+    expect(loadEnvironment(productionEnvironment()).webhookEncryptionSecrets.current.value)
+      .toBe(secure('w'));
   });
 
   it('validates deployed trace export and sample ratio', () => {

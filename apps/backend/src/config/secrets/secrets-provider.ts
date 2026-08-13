@@ -7,6 +7,7 @@ export const secretNames = [
   'SIMULATOR_SECRET',
   'CSRF_SECRET',
   'METRICS_AUTH_SECRET',
+  'WEBHOOK_ENCRYPTION_KEY',
 ] as const;
 
 export type SecretName = (typeof secretNames)[number];

@@ -1,7 +1,7 @@
 const apiUrl = (process.env.E2E_API_URL ?? 'http://localhost:8000').replace(/\/$/, '');
 const tenantHost = process.env.E2E_TENANT_HOST ?? 'app.solis.local';
 const email = process.env.E2E_ADMIN_EMAIL ?? 'admin@solis.local';
-const password = process.env.E2E_ADMIN_PASSWORD ?? 'solis-admin';
+const password = process.env.E2E_ADMIN_PASSWORD ?? 'solis-admin-demo';
 
 async function request(path, options = {}) {
   const response = await fetch(`${apiUrl}${path}`, {

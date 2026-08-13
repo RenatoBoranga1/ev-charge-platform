@@ -40,6 +40,7 @@ describe('Ocpp16CentralSystemService shutdown', () => {
       new ChargerEventRelay(),
       {} as ChargePointOwnershipService,
       {} as DistributedRateLimiterService,
+      { publish: jest.fn() },
     );
     const harness = service as unknown as ShutdownHarness;
     const firstClose = jest.fn();

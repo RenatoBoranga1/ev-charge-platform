@@ -192,6 +192,8 @@ tbody tr:last-child td { border-bottom: 0; }
 .credential-row code { overflow-wrap: anywhere; }
 .secret-warning { background: color-mix(in srgb, var(--solar) 18%, var(--surface)); border: 1px solid var(--solar); border-radius: 10px; font-weight: 700; padding: .8rem; }
 .secret-value { background: var(--background); border: 1px solid var(--border); border-radius: 8px; display: block; margin: .5rem 0 1rem; overflow-wrap: anywhere; padding: .75rem; user-select: all; }
+.integration-section { display: grid; gap: 1.25rem; margin-top: 1.5rem; }
+.developer-code { background: #07172f; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 12px; color: #e8f1ff; max-width: 100%; overflow-x: auto; padding: 1rem; }
 .section-actions { display: flex; flex-wrap: wrap; gap: .65rem; margin: .9rem 0; }
 .reconciliation-panel { display: grid; gap: 1rem; }
 .reconciliation-panel > .button { justify-self: start; }
