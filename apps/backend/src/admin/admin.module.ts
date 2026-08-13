@@ -13,6 +13,8 @@ import { AdminRuntimeOperationsService } from './admin-runtime-operations.servic
 import { AdminOperationsController } from './admin-operations.controller';
 import { AdminOperationsService } from './admin-operations.service';
 import { AdminAuditService } from './audit/admin-audit.service';
+import { TenantConfigurationController } from './enterprise/tenant-configuration.controller';
+import { TenantConfigurationService } from './enterprise/tenant-configuration.service';
 
 @Module({
   controllers: [
@@ -20,6 +22,7 @@ import { AdminAuditService } from './audit/admin-audit.service';
     AdminOperationsController,
     AdminOutboxController,
     AdminRuntimeOperationsController,
+    TenantConfigurationController,
   ],
   imports: [AuthModule, ChargingModule, OutboxModule, PaymentsModule],
   providers: [
@@ -29,6 +32,7 @@ import { AdminAuditService } from './audit/admin-audit.service';
     AdminOutboxService,
     AdminPermissionGuard,
     AdminRuntimeOperationsService,
+    TenantConfigurationService,
   ],
 })
 export class AdminModule {}

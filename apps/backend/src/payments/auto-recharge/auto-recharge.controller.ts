@@ -1,13 +1,17 @@
-import { Body, Controller, Delete, Get, Put, Req } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Put, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { type AuthUser, CurrentUser } from '../../auth/auth-user';
 import type { CorrelatedRequest } from '../../common/correlation-id.middleware';
+import { TenantFeatureGuard } from '../../tenancy/tenant-feature.guard';
+import { RequireTenantFeatures } from '../../tenancy/tenant-feature';
 import { AutoRechargeService } from './auto-recharge.service';
 import { UpdateAutoRechargeDto } from './dto/update-auto-recharge.dto';
 
 @ApiBearerAuth()
 @ApiTags('auto-recharge')
+@RequireTenantFeatures('WALLET')
+@UseGuards(TenantFeatureGuard)
 @Controller('v1/users/me/wallet/auto-recharge')
 export class AutoRechargeController {
   constructor(private readonly autoRecharge: AutoRechargeService) {}

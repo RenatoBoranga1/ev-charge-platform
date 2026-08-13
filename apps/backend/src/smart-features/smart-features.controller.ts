@@ -1,7 +1,9 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { type AuthUser, CurrentUser } from '../auth/auth-user';
+import { RequireTenantFeatures } from '../tenancy/tenant-feature';
+import { TenantFeatureGuard } from '../tenancy/tenant-feature.guard';
 import { AssistantService } from './assistant/assistant.service';
 import { AssistantMessageDto } from './dto/assistant.dto';
 import { CreateSmartPredictionDto } from './dto/smart-prediction.dto';
@@ -13,6 +15,8 @@ import { SmartRankingService } from './smart-ranking.service';
 
 @ApiBearerAuth()
 @ApiTags('smart-features')
+@UseGuards(TenantFeatureGuard)
+@RequireTenantFeatures('SMART_FEATURES')
 @Controller('v1/smart')
 export class SmartFeaturesController {
   constructor(
@@ -60,6 +64,7 @@ export class SmartFeaturesController {
   }
 
   @Post('assistant/messages')
+  @RequireTenantFeatures('ASSISTANT')
   assistantMessage(@Body() input: AssistantMessageDto, @CurrentUser() user: AuthUser) {
     return this.assistant.reply(input, user);
   }

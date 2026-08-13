@@ -30,6 +30,7 @@ import { PrismaService } from '../database/prisma.service';
 import { DomainEventPublisher } from '../outbox/domain-event-publisher';
 import { PaymentReconciliationService } from '../payments/reconciliation/payment-reconciliation.service';
 import { RefundService } from '../payments/refunds/refund.service';
+import { TenantQuotaService } from '../tenancy/tenant-quota.service';
 import type { AdminActor } from './access/admin-access';
 import { AdminAuditService } from './audit/admin-audit.service';
 import type {
@@ -188,6 +189,7 @@ export class AdminOperationsService {
     private readonly auth: AuthService,
     private readonly audit: AdminAuditService,
     private readonly outbox: DomainEventPublisher,
+    private readonly quota: TenantQuotaService,
   ) {}
 
   async dashboard(tenantId: string) {
@@ -403,6 +405,12 @@ export class AdminOperationsService {
     });
     if (!operator) throw new NotFoundException('Operador não encontrado.');
     return this.prisma.$transaction(async (tx) => {
+      await this.quota.assertWithinTransaction(
+        tx,
+        tenantId,
+        'STATIONS',
+        () => tx.station.count({ where: { deletedAt: null, tenantId } }),
+      );
       const station = await tx.station.create({
         data: {
           address: input.address.trim(),
@@ -1310,47 +1318,56 @@ export class AdminOperationsService {
   ) {
     assertRoleAssignmentAllowed(actor, input.roles);
 
-
     const email = input.email.trim().toLowerCase();
-    const existing = await this.prisma.operatorMembership.findUnique({
-      where: { tenantId_email: { email, tenantId: admin.tenantId } },
-    });
-    if (existing && !existing.deletedAt) {
-      throw new ConflictException('Este operador já pertence ao tenant.');
-    }
     const token = randomBytes(32).toString('base64url');
-    const user = await this.prisma.user.findUnique({
-      where: { tenantId_email: { email, tenantId: admin.tenantId } },
-    });
-    const membership = await this.prisma.operatorMembership.create({
-      data: {
-        displayName: input.name.trim(),
-        email,
-        invitationExpiresAt: new Date(Date.now() + 7 * 86_400_000),
-        invitationTokenHash: hashPayload(token),
-        roleAssignments: {
-          create: input.roles.map((role) => ({
-            assignedByUserId: admin.sub,
-            role,
-          })),
+    return this.prisma.$transaction(async (transaction) => {
+      await this.quota.assertWithinTransaction(
+        transaction,
+        admin.tenantId,
+        'OPERATORS',
+        () => transaction.operatorMembership.count({
+          where: { deletedAt: null, tenantId: admin.tenantId },
+        }),
+      );
+      const existing = await transaction.operatorMembership.findUnique({
+        where: { tenantId_email: { email, tenantId: admin.tenantId } },
+      });
+      if (existing && !existing.deletedAt) {
+        throw new ConflictException('Este operador já pertence ao tenant.');
+      }
+      const user = await transaction.user.findUnique({
+        where: { tenantId_email: { email, tenantId: admin.tenantId } },
+      });
+      const membership = await transaction.operatorMembership.create({
+        data: {
+          displayName: input.name.trim(),
+          email,
+          invitationExpiresAt: new Date(Date.now() + 7 * 86_400_000),
+          invitationTokenHash: hashPayload(token),
+          roleAssignments: {
+            create: input.roles.map((role) => ({
+              assignedByUserId: admin.sub,
+              role,
+            })),
+          },
+          status: user ? 'ACTIVE' : 'INVITED',
+          tenantId: admin.tenantId,
+          userId: user?.id,
+          ...(user ? { acceptedAt: new Date() } : {}),
         },
-        status: user ? 'ACTIVE' : 'INVITED',
+        include: { roleAssignments: true },
+      });
+      await this.audit.record({
+        action: 'OPERATOR_INVITED',
+        after: { email, roles: input.roles, status: membership.status },
+        correlationId: context.correlationId,
+        entityId: membership.id,
+        entityType: 'OperatorMembership',
         tenantId: admin.tenantId,
-        userId: user?.id,
-        ...(user ? { acceptedAt: new Date() } : {}),
-      },
-      include: { roleAssignments: true },
+        userId: admin.sub,
+      }, transaction);
+      return membership;
     });
-    await this.audit.record({
-      action: 'OPERATOR_INVITED',
-      after: { email, roles: input.roles, status: membership.status },
-      correlationId: context.correlationId,
-      entityId: membership.id,
-      entityType: 'OperatorMembership',
-      tenantId: admin.tenantId,
-      userId: admin.sub,
-    });
-    return membership;
   }
 
   async assignRoles(

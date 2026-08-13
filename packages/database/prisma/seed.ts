@@ -391,6 +391,83 @@ const enterpriseB = {
   wallet: '21212121-0010-4000-8000-000000000010',
 } as const;
 
+const enterpriseFeatureDefaults = [
+  ['RESERVATIONS', true],
+  ['WALLET', true],
+  ['SMART_FEATURES', true],
+  ['ASSISTANT', false],
+  ['SUPPORT', true],
+  ['PUBLIC_API', false],
+  ['WEBHOOKS', false],
+  ['INTEGRATIONS', false],
+] as const;
+
+const enterpriseQuotaDefaults = [
+  ['USERS', 1000, 'STATIC'],
+  ['OPERATORS', 100, 'STATIC'],
+  ['STATIONS', 500, 'STATIC'],
+  ['CHARGING_SESSIONS', 100, 'STATIC'],
+  ['PUBLIC_API_REQUESTS', 10000, 'DAILY'],
+  ['WEBHOOK_ENDPOINTS', 20, 'STATIC'],
+  ['REPORT_EXPORTS', 1000, 'MONTHLY'],
+  ['AI_REQUESTS', 5000, 'MONTHLY'],
+] as const;
+
+async function seedTenantEnterpriseConfiguration(
+  tenantId: string,
+  variant: 'SOLIS' | 'TENANT_B',
+): Promise<void> {
+  const tenantB = variant === 'TENANT_B';
+  await prisma.tenantBranding.upsert({
+    where: { tenantId },
+    update: {
+      accentColor: tenantB ? '#FFB000' : '#FBC756',
+      commercialName: tenantB ? 'Enterprise B Energia' : 'Solis Plataformas',
+      defaultTheme: tenantB ? 'DARK' : 'SYSTEM',
+      loginSubtitle: tenantB
+        ? 'Mobilidade eletrica com identidade propria e operacao isolada.'
+        : 'Estacoes, recargas e pagamentos em um ambiente seguro e auditavel.',
+      loginTitle: tenantB
+        ? 'Operacao inteligente da Enterprise B.'
+        : 'Operacao inteligente da rede Solis.',
+      primaryColor: tenantB ? '#5B21B6' : '#0057A8',
+      secondaryColor: tenantB ? '#24113D' : '#071A38',
+      sustainabilityColor: tenantB ? '#22C55E' : '#66B032',
+    },
+    create: {
+      accentColor: tenantB ? '#FFB000' : '#FBC756',
+      commercialName: tenantB ? 'Enterprise B Energia' : 'Solis Plataformas',
+      defaultTheme: tenantB ? 'DARK' : 'SYSTEM',
+      loginSubtitle: tenantB
+        ? 'Mobilidade eletrica com identidade propria e operacao isolada.'
+        : 'Estacoes, recargas e pagamentos em um ambiente seguro e auditavel.',
+      loginTitle: tenantB
+        ? 'Operacao inteligente da Enterprise B.'
+        : 'Operacao inteligente da rede Solis.',
+      primaryColor: tenantB ? '#5B21B6' : '#0057A8',
+      secondaryColor: tenantB ? '#24113D' : '#071A38',
+      sustainabilityColor: tenantB ? '#22C55E' : '#66B032',
+      tenantId,
+    },
+  });
+  for (const [key, enabled] of enterpriseFeatureDefaults) {
+    const featureEnabled = key === 'ASSISTANT' ? !tenantB : enabled;
+    await prisma.tenantFeatureFlag.upsert({
+      where: { tenantId_key: { key, tenantId } },
+      update: { enabled: featureEnabled },
+      create: { enabled: featureEnabled, key, tenantId },
+    });
+  }
+  for (const [key, baseLimit, period] of enterpriseQuotaDefaults) {
+    const limit = tenantB ? Math.max(1, Math.floor(baseLimit / 2)) : baseLimit;
+    await prisma.tenantQuota.upsert({
+      where: { tenantId_key: { key, tenantId } },
+      update: { enforced: true, limit, period, warningThresholdPercent: 80 },
+      create: { enforced: true, key, limit, period, tenantId, warningThresholdPercent: 80 },
+    });
+  }
+}
+
 async function seedEnterpriseTenantB(passwordHash: string): Promise<void> {
   await prisma.tenant.upsert({
     where: { slug: 'solis-enterprise-b' },
@@ -417,6 +494,7 @@ async function seedEnterpriseTenantB(passwordHash: string): Promise<void> {
       verifiedAt: new Date(),
     },
   });
+  await seedTenantEnterpriseConfiguration(enterpriseB.tenant, 'TENANT_B');
   await prisma.user.upsert({
     where: { tenantId_email: { email: 'driver@enterprise-b.local', tenantId: enterpriseB.tenant } },
     update: { passwordHash },
@@ -567,6 +645,7 @@ async function main(): Promise<void> {
       hostname: 'app.solis.local', isPrimary: true, status: 'ACTIVE', tenantId: ids.tenant, verifiedAt: new Date(),
     },
   });
+  await seedTenantEnterpriseConfiguration(ids.tenant, 'SOLIS');
   await prisma.operator.upsert({
     where: { id: ids.operator },
     update: { name: 'Rede Solis' },

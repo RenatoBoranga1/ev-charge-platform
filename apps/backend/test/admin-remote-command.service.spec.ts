@@ -60,6 +60,7 @@ describe('AdminOperationsService remote command idempotency', () => {
     {} as never,
     { record: auditRecord, sanitize: auditSanitize } as never,
     { publish: outboxPublish },
+    {} as never,
   );
 
   beforeEach(() => {

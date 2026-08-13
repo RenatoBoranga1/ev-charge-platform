@@ -9,7 +9,8 @@ import {
 } from 'react-router-dom';
 
 import { useAdminSession } from '../auth/session-store';
-import { applyThemeTokens } from '../design-system/theme';
+import { useTenantBranding } from '../branding/TenantBrandingProvider';
+import { applyThemeTokens, resolveThemeMode, type ThemeMode } from '../design-system/theme';
 import { logoutAdmin } from '../services/api';
 
 interface NavigationItem {
@@ -37,15 +38,21 @@ const navigation: NavigationItem[] = [
   { icon: 'N', label: 'Notificacoes', path: '/admin/notifications', permission: 'notifications.read' },
   { icon: 'S', label: 'Suporte', path: '/admin/support', permission: 'support.read' },
   { icon: 'AI', label: 'Recursos inteligentes', path: '/admin/smart-insights', permission: 'smart_features.read' },
+  { icon: 'E', label: 'Empresa', path: '/admin/company', permission: 'tenant_configuration.read' },
 ];
 
-type ThemeMode = 'dark' | 'light' | 'system';
-
-function resolvedTheme(mode: ThemeMode): 'dark' | 'light' {
-  if (mode !== 'system') return mode;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-    ? 'dark'
-    : 'light';
+function BrandSymbol({ url }: { url: string | null }) {
+  const [failed, setFailed] = useState(false);
+  return url && !failed ? (
+    <img
+      alt=""
+      className="brand-image"
+      onError={() => setFailed(true)}
+      src={url}
+    />
+  ) : (
+    <span className="brand-mark" aria-hidden="true">S</span>
+  );
 }
 
 export function AdminShell() {
@@ -55,10 +62,15 @@ export function AdminShell() {
   const navigate = useNavigate();
   const session = useAdminSession((state) => state.session);
   const hasPermission = useAdminSession((state) => state.hasPermission);
+  const runtime = useTenantBranding();
 
   useEffect(() => {
-    applyThemeTokens(resolvedTheme(theme));
-  }, [theme]);
+    setTheme(runtime.branding.defaultTheme.toLowerCase() as ThemeMode);
+  }, [runtime.branding.defaultTheme]);
+
+  useEffect(() => {
+    applyThemeTokens(resolveThemeMode(theme), runtime.branding);
+  }, [runtime.branding, theme]);
 
   useEffect(() => setSidebarOpen(false), [location.pathname]);
 
@@ -80,9 +92,9 @@ export function AdminShell() {
         >
           ☰
         </button>
-        <Link className="brand" to="/admin" aria-label="Solis Operações">
-          <span className="brand-mark" aria-hidden="true">☀</span>
-          <span><strong>Solis</strong><small>Solar Soluções</small></span>
+        <Link className="brand" to="/admin" aria-label={`${runtime.branding.commercialName} Operações`}>
+          <BrandSymbol key={runtime.branding.symbolUrl ?? 'solis'} url={runtime.branding.symbolUrl} />
+          <span><strong>{runtime.branding.commercialName}</strong><small>Operações</small></span>
         </Link>
         <div className="topbar-actions">
           <label className="theme-control">

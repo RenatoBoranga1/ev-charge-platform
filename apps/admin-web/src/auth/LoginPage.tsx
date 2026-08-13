@@ -5,6 +5,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { z } from 'zod';
 
 import { useAdminSession } from './session-store';
+import { useTenantBranding } from '../branding/TenantBrandingProvider';
 import { ApiError, loginAdmin } from '../services/api';
 
 const loginSchema = z.object({
@@ -14,6 +15,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
+  const runtime = useTenantBranding();
   const session = useAdminSession((state) => state.session);
   const [serverError, setServerError] = useState<string | null>(null);
   const navigate = useNavigate();
@@ -53,9 +55,9 @@ export function LoginPage() {
     <main className="login-page">
       <section className="login-brand" aria-labelledby="welcome-title">
         <span className="login-sun" aria-hidden="true">☀</span>
-        <p className="eyebrow">Solar Soluções</p>
-        <h1 id="welcome-title">Operação inteligente da rede Solis.</h1>
-        <p>Estações, recargas e pagamentos em um ambiente seguro e auditável.</p>
+        <p className="eyebrow">{runtime.branding.commercialName}</p>
+        <h1 id="welcome-title">{runtime.branding.loginTitle}</h1>
+        <p>{runtime.branding.loginSubtitle}</p>
       </section>
       <section className="login-panel" aria-labelledby="login-title">
         <div className="login-card">

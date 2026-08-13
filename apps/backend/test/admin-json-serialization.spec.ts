@@ -21,6 +21,7 @@ describe('AdminOperationsService JSON serialization', () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect(

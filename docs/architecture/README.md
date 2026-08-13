@@ -13,6 +13,8 @@ arquiteturais da Solis.
 - [ADR-015 — Distributed OCPP ownership](adr-015-distributed-ocpp-ownership.md)
 - [ADR-016 — Reservations, notifications and customer support](adr-016-reservations-notifications-support.md)
 - [ADR-017 — Deterministic smart features and restricted assistant](adr-017-deterministic-smart-features.md)
+- [ADR-018 — Enterprise multitenancy and public-platform foundation](adr-018-enterprise-multitenancy-public-platform.md)
+- [ADR-019 — Tenant white label, feature flags and quotas](adr-019-tenant-white-label-features-quotas.md)
 - [ADR-008 — Profile and smart garage](adr-008-profile-and-smart-garage.md)
 - [ADR-009 — Dashboard and charging history](adr-009-dashboard-and-charging-history.md)
 - [OCPP 1.6 adapter](ocpp-16-adapter.md)

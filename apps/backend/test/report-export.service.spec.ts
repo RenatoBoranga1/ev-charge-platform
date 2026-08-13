@@ -58,7 +58,13 @@ describe('ReportExportService', () => {
       updateMany: jest.fn(),
     },
   };
-  const service = new ReportExportService(prisma as never, locks as never, storage, audit as never);
+  const service = new ReportExportService(
+    prisma as never,
+    locks as never,
+    storage,
+    audit as never,
+    { assertWithinTransaction: jest.fn() } as never,
+  );
   const user = {
     email: 'admin@solis.local',
     role: 'ADMIN',

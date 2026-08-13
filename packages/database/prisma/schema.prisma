@@ -25,6 +25,34 @@ enum TenantDomainStatus {
   DISABLED
 }
 
+enum TenantFeatureKey {
+  RESERVATIONS
+  WALLET
+  SMART_FEATURES
+  ASSISTANT
+  SUPPORT
+  PUBLIC_API
+  WEBHOOKS
+  INTEGRATIONS
+}
+
+enum TenantQuotaKey {
+  USERS
+  OPERATORS
+  STATIONS
+  CHARGING_SESSIONS
+  PUBLIC_API_REQUESTS
+  WEBHOOK_ENDPOINTS
+  REPORT_EXPORTS
+  AI_REQUESTS
+}
+
+enum TenantQuotaPeriod {
+  STATIC
+  DAILY
+  MONTHLY
+}
+
 enum VehicleType {
   BEV
   PHEV
@@ -389,7 +417,10 @@ model Tenant {
   quotaConfiguration        Json?                      @map("quota_configuration")
   supportConfiguration      Json?                      @map("support_configuration")
   metadata                  Json?
+  branding                  TenantBranding?
   domains                   TenantDomain[]
+  featureFlags              TenantFeatureFlag[]
+  quotas                    TenantQuota[]
   users                     User[]
   operators                 Operator[]
   stations                  Station[]
@@ -432,6 +463,27 @@ model Tenant {
   @@map("tenants")
 }
 
+model TenantBranding {
+  tenantId            String   @id @map("tenant_id") @db.Uuid
+  tenant              Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  commercialName      String?  @map("commercial_name") @db.VarChar(120)
+  defaultTheme        String   @default("SYSTEM") @map("default_theme") @db.VarChar(10)
+  loginTitle          String?  @map("login_title") @db.VarChar(120)
+  loginSubtitle       String?  @map("login_subtitle") @db.VarChar(240)
+  logoUrl             String?  @map("logo_url") @db.VarChar(2048)
+  symbolUrl           String?  @map("symbol_url") @db.VarChar(2048)
+  faviconUrl          String?  @map("favicon_url") @db.VarChar(2048)
+  primaryColor        String   @default("#0057A8") @map("primary_color") @db.Char(7)
+  secondaryColor      String   @default("#071A38") @map("secondary_color") @db.Char(7)
+  accentColor         String   @default("#FBC756") @map("accent_color") @db.Char(7)
+  sustainabilityColor String   @default("#66B032") @map("sustainability_color") @db.Char(7)
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  version             Int      @default(1)
+
+  @@map("tenant_brandings")
+}
+
 model TenantDomain {
   id         String             @id @default(uuid()) @db.Uuid
   tenantId   String             @map("tenant_id") @db.Uuid
@@ -447,6 +499,40 @@ model TenantDomain {
 
   @@index([tenantId, status, deletedAt])
   @@map("tenant_domains")
+}
+
+model TenantFeatureFlag {
+  id            String           @id @default(uuid()) @db.Uuid
+  tenantId      String           @map("tenant_id") @db.Uuid
+  tenant        Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key           TenantFeatureKey
+  enabled       Boolean          @default(false)
+  configuration Json?
+  createdAt     DateTime         @default(now()) @map("created_at")
+  updatedAt     DateTime         @updatedAt @map("updated_at")
+  version       Int              @default(1)
+
+  @@unique([tenantId, key])
+  @@index([tenantId, enabled])
+  @@map("tenant_feature_flags")
+}
+
+model TenantQuota {
+  id                      String            @id @default(uuid()) @db.Uuid
+  tenantId                String            @map("tenant_id") @db.Uuid
+  tenant                  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  key                     TenantQuotaKey
+  limit                   Int
+  period                  TenantQuotaPeriod @default(STATIC)
+  warningThresholdPercent Int                @default(80) @map("warning_threshold_percent")
+  enforced                Boolean            @default(true)
+  createdAt               DateTime           @default(now()) @map("created_at")
+  updatedAt               DateTime           @updatedAt @map("updated_at")
+  version                 Int                @default(1)
+
+  @@unique([tenantId, key])
+  @@index([tenantId, enforced])
+  @@map("tenant_quotas")
 }
 
 model User {

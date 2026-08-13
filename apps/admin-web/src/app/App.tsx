@@ -2,12 +2,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { AdminAuthProvider } from '../auth/AdminAuthProvider';
+import { TenantBrandingProvider } from '../branding/TenantBrandingProvider';
 import { LoginPage } from '../auth/LoginPage';
 import { ProtectedRoute } from '../auth/ProtectedRoute';
 import { AuditPage } from '../features/audit/AuditPage';
 import { CommandsPage } from '../features/commands/CommandsPage';
 import { DashboardPage } from '../features/dashboard/DashboardPage';
 import { DriversPage } from '../features/drivers/DriversPage';
+import { CompanyConfigurationPage } from '../features/company/CompanyConfigurationPage';
 import { OperatorsPage } from '../features/operators/OperatorsPage';
 import { OperationsPage } from '../features/operations/OperationsPage';
 import { SmartInsightsPage } from '../features/smart/SmartInsightsPage';
@@ -50,8 +52,9 @@ export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <AdminAuthProvider>
-          <Routes>
+        <TenantBrandingProvider>
+          <AdminAuthProvider>
+            <Routes>
             <Route element={<LoginPage />} path="/login" />
             <Route element={<ProtectedShell />} path="/admin">
               <Route index element={<DashboardPage />} />
@@ -82,6 +85,14 @@ export function App() {
               <Route element={<NotificationDeliveriesPage />} path="notifications" />
               <Route element={<SupportPage />} path="support" />
               <Route element={<DriversPage />} path="drivers" />
+              <Route
+                element={
+                  <ProtectedRoute permission="tenant_configuration.read">
+                    <CompanyConfigurationPage />
+                  </ProtectedRoute>
+                }
+                path="company"
+              />
               <Route element={<PaymentsPage />} path="payments" />
               <Route
                 element={
@@ -112,8 +123,9 @@ export function App() {
               />
             </Route>
             <Route element={<Navigate replace to="/admin" />} path="*" />
-          </Routes>
-        </AdminAuthProvider>
+            </Routes>
+          </AdminAuthProvider>
+        </TenantBrandingProvider>
       </BrowserRouter>
     </QueryClientProvider>
   );

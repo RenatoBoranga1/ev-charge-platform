@@ -9,11 +9,14 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiHeader, ApiTags } from '@nestjs/swagger';
 
 import { type AuthUser, CurrentUser } from '../auth/auth-user';
 import type { CorrelatedRequest } from '../common/correlation-id.middleware';
+import { RequireTenantFeatures } from '../tenancy/tenant-feature';
+import { TenantFeatureGuard } from '../tenancy/tenant-feature.guard';
 import { CancelReservationDto } from './dto/cancel-reservation.dto';
 import { CreateReservationDto } from './dto/create-reservation.dto';
 import { ListReservationsDto } from './dto/list-reservations.dto';
@@ -33,6 +36,8 @@ function requiredIdempotencyKey(value: string | undefined): string {
 
 @ApiBearerAuth()
 @ApiTags('reservations')
+@UseGuards(TenantFeatureGuard)
+@RequireTenantFeatures('RESERVATIONS')
 @Controller('v1/reservations')
 export class ReservationsController {
   constructor(private readonly reservations: ReservationsService) {}

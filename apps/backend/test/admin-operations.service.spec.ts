@@ -46,6 +46,7 @@ describe('AdminOperationsService operator safety', () => {
     { revokeAllRefreshTokens } as never,
     { record } as never,
     {} as never,
+    {} as never,
   );
 
   beforeEach(() => {

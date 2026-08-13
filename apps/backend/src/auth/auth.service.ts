@@ -7,12 +7,13 @@ import * as argon2 from 'argon2';
 
 import { environment } from '../config/environment';
 import { PrismaService } from '../database/prisma.service';
-import type { LoginDto } from './dto/login.dto';
-import type { RegisterDto } from './dto/register.dto';
+import { TenantQuotaService } from '../tenancy/tenant-quota.service';
 import {
   strictTenantMismatch,
   type TrustedTenantContext,
 } from '../tenancy/tenant-context';
+import type { LoginDto } from './dto/login.dto';
+import type { RegisterDto } from './dto/register.dto';
 
 export interface AuthTokens {
   accessToken: string;
@@ -40,6 +41,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
+    private readonly quota: TenantQuotaService,
   ) {}
 
   async register(
@@ -54,14 +56,23 @@ export class AuthService {
     }
 
     try {
-      const user = await this.prisma.user.create({
-        data: {
-          email: input.email.trim().toLowerCase(),
-          name: input.name.trim(),
-          passwordHash: await argon2.hash(input.password),
-          phone: input.phone.trim(),
-          tenantId: tenant.id,
-        },
+      const passwordHash = await argon2.hash(input.password);
+      const user = await this.prisma.$transaction(async (transaction) => {
+        await this.quota.assertWithinTransaction(
+          transaction,
+          tenant.id,
+          'USERS',
+          () => transaction.user.count({ where: { deletedAt: null, tenantId: tenant.id } }),
+        );
+        return transaction.user.create({
+          data: {
+            email: input.email.trim().toLowerCase(),
+            name: input.name.trim(),
+            passwordHash,
+            phone: input.phone.trim(),
+            tenantId: tenant.id,
+          },
+        });
       });
       return this.createSession(user);
     } catch (error) {

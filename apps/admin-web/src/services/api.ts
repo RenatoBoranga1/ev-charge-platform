@@ -1,4 +1,4 @@
-import type { AdminSession } from '@solis/admin-contracts';
+import type { AdminSession, TenantRuntimeConfiguration } from '@solis/admin-contracts';
 
 import { useAdminSession } from '../auth/session-store';
 
@@ -74,6 +74,14 @@ export async function loginAdmin(input: {
   const session = (await response.json()) as AdminSession;
   useAdminSession.getState().setSession(session);
   return session;
+}
+
+export async function tenantRuntimeRequest(): Promise<TenantRuntimeConfiguration> {
+  const response = await fetch(`${apiBaseUrl}/v1/tenant-runtime`, {
+    credentials: 'include',
+  });
+  if (!response.ok) throw await parseError(response);
+  return (await response.json()) as TenantRuntimeConfiguration;
 }
 
 export async function logoutAdmin(): Promise<void> {

@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
 import { type AuthUser, CurrentUser } from '../auth/auth-user';
 import type { CorrelatedRequest } from '../common/correlation-id.middleware';
+import { RequireTenantFeatures } from '../tenancy/tenant-feature';
+import { TenantFeatureGuard } from '../tenancy/tenant-feature.guard';
 import { CloseSupportTicketDto } from './dto/close-support-ticket.dto';
 import { CreateSupportTicketDto } from './dto/create-support-ticket.dto';
 import { SupportMessageDto } from './dto/support-message.dto';
@@ -10,6 +12,8 @@ import { SupportService } from './support.service';
 
 @ApiBearerAuth()
 @ApiTags('support')
+@UseGuards(TenantFeatureGuard)
+@RequireTenantFeatures('SUPPORT')
 @Controller('v1/support/tickets')
 export class SupportController {
   constructor(private readonly support: SupportService) {}

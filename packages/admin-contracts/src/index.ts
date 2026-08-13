@@ -58,6 +58,16 @@ export const adminPermissions = [
   'operations.outbox.retry',
   'operations.outbox.discard',
   'smart_features.read',
+  'tenant_configuration.read',
+  'tenant_configuration.manage',
+  'tenant_branding.read',
+  'tenant_branding.manage',
+  'tenant_domains.read',
+  'tenant_domains.manage',
+  'tenant_features.read',
+  'tenant_features.manage',
+  'tenant_quotas.read',
+  'tenant_quotas.manage',
 ] as const;
 
 export type AdminPermission = (typeof adminPermissions)[number];
@@ -83,6 +93,7 @@ export const permissionsByRole: Record<AdminRole, readonly AdminPermission[]> = 
   OPERATIONS_MANAGER: adminPermissions.filter(
     (permission) =>
       !permission.startsWith('users.') &&
+      !permission.startsWith('tenant_') &&
       permission !== 'payments.refund' &&
       permission !== 'audit.read',
   ),
@@ -164,4 +175,109 @@ export interface AdminMetric {
   label: string;
   value: number | string;
   trend?: number | null;
+}
+
+export const tenantFeatureKeys = [
+  'RESERVATIONS',
+  'WALLET',
+  'SMART_FEATURES',
+  'ASSISTANT',
+  'SUPPORT',
+  'PUBLIC_API',
+  'WEBHOOKS',
+  'INTEGRATIONS',
+] as const;
+
+export type TenantFeatureKey = (typeof tenantFeatureKeys)[number];
+
+export const tenantQuotaKeys = [
+  'USERS',
+  'OPERATORS',
+  'STATIONS',
+  'CHARGING_SESSIONS',
+  'PUBLIC_API_REQUESTS',
+  'WEBHOOK_ENDPOINTS',
+  'REPORT_EXPORTS',
+  'AI_REQUESTS',
+] as const;
+
+export type TenantQuotaKey = (typeof tenantQuotaKeys)[number];
+export type TenantQuotaPeriod = 'STATIC' | 'DAILY' | 'MONTHLY';
+export type TenantThemeMode = 'DARK' | 'LIGHT' | 'SYSTEM';
+
+export interface TenantBrandingConfiguration {
+  accentColor: string;
+  commercialName: string;
+  defaultTheme: TenantThemeMode;
+  faviconUrl: string | null;
+  loginSubtitle: string | null;
+  loginTitle: string | null;
+  logoUrl: string | null;
+  primaryColor: string;
+  secondaryColor: string;
+  sustainabilityColor: string;
+  symbolUrl: string | null;
+  version: number;
+}
+
+export interface TenantDomainConfiguration {
+  hostname: string;
+  id: string;
+  isPrimary: boolean;
+  status: 'ACTIVE' | 'DISABLED' | 'PENDING';
+  verifiedAt: string | null;
+  version: number;
+}
+
+export interface TenantFeatureConfiguration {
+  enabled: boolean;
+  key: TenantFeatureKey;
+  version: number;
+}
+
+export interface TenantQuotaConfiguration {
+  enforced: boolean;
+  key: TenantQuotaKey;
+  limit: number;
+  period: TenantQuotaPeriod;
+  usage: number;
+  version: number;
+  warningThresholdPercent: number;
+}
+
+export interface TenantCompanyConfiguration {
+  branding: TenantBrandingConfiguration;
+  currency: string;
+  domains: TenantDomainConfiguration[];
+  features: TenantFeatureConfiguration[];
+  id: string;
+  institutional: {
+    address: string | null;
+    registrationNumber: string | null;
+    websiteUrl: string | null;
+  };
+  legalName: string | null;
+  locale: string;
+  name: string;
+  quotas: TenantQuotaConfiguration[];
+  slug: string;
+  support: {
+    email: string | null;
+    phone: string | null;
+    websiteUrl: string | null;
+  };
+  timezone: string;
+  version: number;
+}
+
+export interface TenantRuntimeConfiguration {
+  branding: Omit<TenantBrandingConfiguration, 'version'>;
+  enabledFeatures: TenantFeatureKey[];
+  locale: string;
+  support: {
+    email: string | null;
+    phone: string | null;
+    websiteUrl: string | null;
+  };
+  timezone: string;
 }

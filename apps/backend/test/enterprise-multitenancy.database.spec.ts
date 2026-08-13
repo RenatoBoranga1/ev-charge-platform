@@ -78,6 +78,27 @@ describeDatabase('Enterprise cross-tenant security gate', () => {
       .toEqual(expect.arrayContaining(['app.solis.local', 'enterprise-b.solis.local']));
   });
 
+  it('keeps branding, feature flags and quotas isolated by tenant', async () => {
+    const [configurationA, configurationB, crossTenantBranding] = await Promise.all([
+      prisma.tenant.findUnique({
+        include: { branding: true, featureFlags: true, quotas: true },
+        where: { id: tenantA },
+      }),
+      prisma.tenant.findUnique({
+        include: { branding: true, featureFlags: true, quotas: true },
+        where: { id: tenantB },
+      }),
+      prisma.tenantBranding.findFirst({
+        where: { commercialName: 'Enterprise B Energia', tenantId: tenantA },
+      }),
+    ]);
+    expect(configurationA?.branding?.commercialName).toBe('Solis Plataformas');
+    expect(configurationB?.branding?.commercialName).toBe('Enterprise B Energia');
+    expect(configurationA?.featureFlags).toHaveLength(8);
+    expect(configurationB?.quotas).toHaveLength(8);
+    expect(crossTenantBranding).toBeNull();
+  });
+
   it('permits the same normalized login only inside separate tenant namespaces', async () => {
     const email = 'shared-cross-tenant@solis.test';
     await prisma.user.createMany({

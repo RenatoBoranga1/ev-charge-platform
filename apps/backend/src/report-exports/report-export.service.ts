@@ -17,6 +17,7 @@ import type { DistributedLockLease } from '../distributed/distributed-lock.servi
 import { DistributedLockService } from '../distributed/distributed-lock.service';
 import { applicationMetrics } from '../observability/metrics/prometheus-metrics.service';
 import { AdminAuditService } from '../admin/audit/admin-audit.service';
+import { TenantQuotaService } from '../tenancy/tenant-quota.service';
 import type { CreateReportExportDto, ReportExportListQueryDto } from './report-export.dto';
 import { ReportStorage } from './report-storage';
 
@@ -86,11 +87,31 @@ export class ReportExportService {
     private readonly locks: DistributedLockService,
     private readonly storage: ReportStorage,
     private readonly audit: AdminAuditService,
+    private readonly quota: TenantQuotaService,
   ) {}
 
   async create(user: AuthUser, input: CreateReportExportDto, context: RequestContext) {
     const expiresAt = new Date(Date.now() + environment.reportExportTtlHours * 3_600_000);
     const job = await this.prisma.$transaction(async (transaction) => {
+      await this.quota.assertWithinTransaction(
+        transaction,
+        user.tenantId,
+        'REPORT_EXPORTS',
+        (period) => {
+          const start = new Date();
+          if (period === 'DAILY') start.setUTCHours(0, 0, 0, 0);
+          else if (period === 'MONTHLY') {
+            start.setUTCDate(1);
+            start.setUTCHours(0, 0, 0, 0);
+          }
+          return transaction.reportExportJob.count({
+            where: {
+              ...(period === 'STATIC' ? {} : { createdAt: { gte: start } }),
+              tenantId: user.tenantId,
+            },
+          });
+        },
+      );
       const created = await transaction.reportExportJob.create({
         data: {
           expiresAt,

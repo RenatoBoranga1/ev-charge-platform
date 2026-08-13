@@ -34,3 +34,6 @@ export const adminReportKeys = {
 export const adminOperationsKeys = {
   all: (tenantId: string) => ['admin', tenantId, 'operations'] as const,
 };
+export const adminCompanyKeys = {
+  all: (tenantId: string) => ['admin', tenantId, 'company'] as const,
+};
