@@ -16,7 +16,7 @@ import { formatCurrency } from '@/utils/format';
 
 export default function StationDetailsScreen() {
   const { stationId } = useLocalSearchParams<{ stationId: string }>();
-  const { colors, typeScale } = useAppTheme();
+  const { colors, shadows, typeScale } = useAppTheme();
   const query = useQuery({
     queryKey: ['station', stationId],
     queryFn: () => api.stations.getById(stationId),
@@ -55,14 +55,12 @@ export default function StationDetailsScreen() {
         }.`}
         style={[
           styles.hero,
-          {
-            backgroundColor: colors.primaryContainer,
-            borderColor: colors.outlineVariant,
-          },
+          shadows.level3,
+          { backgroundColor: colors.energySurface, borderColor: colors.energyHighlight },
         ]}
       >
-        <View style={[styles.heroIcon, { backgroundColor: colors.surface }]}>
-          <Ionicons name="location" color={colors.primary} size={28} />
+        <View style={[styles.heroIcon, { backgroundColor: colors.energyHighlight }]}>
+          <Ionicons name="location" color="#FFFFFF" size={28} />
         </View>
         <View style={styles.heroCopy}>
           <Text
@@ -70,16 +68,16 @@ export default function StationDetailsScreen() {
             style={[
               typeScale.headlineSmall,
               styles.heroTitle,
-              { color: colors.onPrimaryContainer },
+              { color: '#FFFFFF' },
             ]}
           >
             {station.name || 'Estação sem nome'}
           </Text>
-          <Text style={[typeScale.bodyMedium, { color: colors.onPrimaryContainer }]}>
+          <Text style={[typeScale.bodyMedium, { color: '#DDEEFF' }]}>
             {station.address || 'Endereço não informado'}
           </Text>
           {station.operator ? (
-            <Text style={[typeScale.labelMedium, { color: colors.onPrimaryContainer }]}>
+            <Text style={[typeScale.labelMedium, { color: colors.energyGlow }]}>
               Operada por {station.operator}
             </Text>
           ) : null}
@@ -92,7 +90,7 @@ export default function StationDetailsScreen() {
               style={styles.rating}
             >
               <Ionicons name="star" color={colors.warning} size={16} />
-              <Text style={[styles.ratingText, { color: colors.onPrimaryContainer }]}>
+              <Text style={[styles.ratingText, { color: '#FFFFFF' }]}>
                 {station.rating.toFixed(1)}
               </Text>
             </View>
@@ -100,7 +98,7 @@ export default function StationDetailsScreen() {
         </View>
       </View>
 
-      <AppCard>
+      <AppCard variant="outlined">
         <Text style={[styles.sectionTitle, { color: colors.text }]}>Informações da estação</Text>
         <InfoRow
           icon="navigate-outline"

@@ -62,3 +62,8 @@ Use o código manual SOLIS-001-A ou o deep link solis://charge/connectors/connec
     pnpm --filter @solis/mobile-driver typecheck
     pnpm --filter @solis/mobile-driver test
     pnpm --filter @solis/mobile-driver build
+
+## Experiência premium
+
+As decisões de interface, acessibilidade, motion, mapas e uso fiel dos dados estão
+documentadas em [`docs/mobile/premium-experience-phase8.md`](../../docs/mobile/premium-experience-phase8.md).

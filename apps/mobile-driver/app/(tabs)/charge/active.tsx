@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 
@@ -11,9 +12,9 @@ import { AppCard } from '@/components/AppCard';
 import { AppHeader } from '@/components/AppHeader';
 import { EmptyState, ErrorState, LoadingState } from '@/components/AsyncState';
 import { ChargingMetricCard } from '@/components/ChargingMetricCard';
-import { ChargingProgress } from '@/components/ChargingProgress';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { Screen } from '@/components/Screen';
+import { EnergyPulse } from '@/design-system';
 import { invalidateChargingHistory } from '@/history/query-keys';
 import { privateQueryKey } from '@/query/private-query-key';
 import { chargingRealtimeClient } from '@/realtime';
@@ -186,23 +187,31 @@ export default function ActiveChargeScreen() {
         style={[
           styles.status,
           {
-            backgroundColor: colors.primaryContainer,
-            borderColor: colors.outlineVariant,
+            backgroundColor: colors.energySurface,
+            borderColor: colors.energyHighlight,
           },
         ]}
       >
         <View style={styles.statusMain}>
-          <View style={[styles.statusIcon, { backgroundColor: colors.surface }]}>
-            <Ionicons name="flash" color={colors.primary} size={24} />
+          <View style={[styles.statusIcon, { backgroundColor: colors.energyHighlight }]}>
+            <Ionicons name="flash" color="#FFFFFF" size={24} />
           </View>
           <View style={styles.statusCopy}>
-            <Text style={[styles.statusText, { color: colors.onPrimaryContainer }]}>
+            <Text style={[styles.statusText, { color: '#FFFFFF' }]}>
               Carregando com segurança
             </Text>
-            <Text style={[styles.statusSubtitle, { color: colors.onPrimaryContainer }]}>
+            <Text style={[styles.statusSubtitle, { color: '#DDEEFF' }]}>
               {activeSession.stationName} · {activeSession.connectorLabel}
             </Text>
           </View>
+        </View>
+        <View style={styles.pulse}>
+          <EnergyPulse
+            label="Bateria estimada"
+            progress={activeSession.estimatedBatteryPercent ?? 0}
+            size={210}
+            supportingText={`${activeSession.energyKwh.toFixed(2)} kWh adicionados`}
+          />
         </View>
         <View style={styles.connection}>
           <View
@@ -213,7 +222,7 @@ export default function ActiveChargeScreen() {
               },
             ]}
           />
-          <Text style={[styles.connectionText, { color: colors.onPrimaryContainer }]}>
+          <Text style={[styles.connectionText, { color: '#DDEEFF' }]}>
             {connectionLabel}
           </Text>
         </View>
@@ -267,10 +276,6 @@ export default function ActiveChargeScreen() {
         </AppCard>
       ) : null}
 
-      <ChargingProgress
-        label="Bateria estimada"
-        percent={activeSession.estimatedBatteryPercent ?? 0}
-      />
       <AppCard accessibilityLabel="Fluxo de recarga: energia, carregador e veículo">
         <Text style={[styles.flowTitle, { color: colors.text }]}>Fluxo de recarga</Text>
         <View style={styles.energyFlow}>
@@ -370,7 +375,14 @@ export default function ActiveChargeScreen() {
         ) : null}
       </AppCard>
 
-      <AppButton label="Encerrar recarga" variant="danger" onPress={() => setConfirmStop(true)} />
+      <AppButton
+        label="Encerrar recarga"
+        variant="danger"
+        onPress={() => {
+          void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          setConfirmStop(true);
+        }}
+      />
       <View style={styles.secondaryActions}>
         <View style={styles.secondaryAction}>
           <AppButton
@@ -463,6 +475,7 @@ const styles = StyleSheet.create({
   impactValue: { fontSize: 20, fontWeight: '900', marginTop: 7 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   predictionTitle: { alignItems: 'center', flexDirection: 'row', gap: 8, marginBottom: 8 },
+  pulse: { alignItems: 'center', marginVertical: 2 },
   offline: { fontSize: 13, fontWeight: '700', lineHeight: 18 },
   secondaryAction: { flex: 1 },
   secondaryActions: { flexDirection: 'row', gap: 10 },
@@ -471,8 +484,8 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     gap: 14,
-    minHeight: 104,
-    padding: 16,
+    minHeight: 340,
+    padding: 18,
   },
   statusCopy: { flex: 1, gap: 3 },
   statusIcon: {

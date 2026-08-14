@@ -15,6 +15,7 @@ import type { Station } from '@/types/domain';
 import { formatCurrency } from '@/utils/format';
 
 interface StationPreviewCardProps {
+  compact?: boolean;
   station: Station;
   onDetails: () => void;
   onRoute: () => void;
@@ -23,6 +24,7 @@ interface StationPreviewCardProps {
 }
 
 export function StationPreviewCard({
+  compact = false,
   station,
   onDetails,
   onRoute,
@@ -32,10 +34,10 @@ export function StationPreviewCard({
   const { colors, typeScale } = useAppTheme();
 
   return (
-    <AppCard accessibilityLabel={`Detalhes de ${station.name || 'estação sem nome'}`}>
+    <AppCard accessibilityLabel={`Detalhes de ${station.name || 'estação sem nome'}`} style={compact ? styles.compactCard : undefined}>
       <View style={styles.header}>
         <View style={styles.headingCopy}>
-          <Text style={[typeScale.titleLarge, { color: colors.text }]}>
+          <Text style={[compact ? typeScale.titleMedium : typeScale.titleLarge, { color: colors.text }]}>
             {station.name || 'Estação sem nome'}
           </Text>
           <Text style={[styles.address, { color: colors.textMuted }]}>
@@ -69,18 +71,20 @@ export function StationPreviewCard({
           </Text>
         )}
       </View>
-      {station.plugTypes.length > 0 ? (
+      {!compact && station.plugTypes.length > 0 ? (
         <View style={styles.badges}>
           {station.plugTypes.map((plugType) => (
             <ConnectorBadge key={plugType} plugType={plugType} />
           ))}
         </View>
       ) : null}
-      <Text style={[styles.meta, { color: colors.textMuted }]}>
-        {station.operator || 'Operador não informado'}
-        {station.rating > 0 ? ` · ★ ${station.rating.toFixed(1)}` : ''}
-        {station.openingHours ? ` · ${station.openingHours}` : ''}
-      </Text>
+      {!compact ? (
+        <Text style={[styles.meta, { color: colors.textMuted }]}>
+          {station.operator || 'Operador não informado'}
+          {station.rating > 0 ? ` · ★ ${station.rating.toFixed(1)}` : ''}
+          {station.openingHours ? ` · ${station.openingHours}` : ''}
+        </Text>
+      ) : null}
       <View style={styles.actions}>
         <View style={styles.action}>
           <OutlinedButton label="Detalhes" onPress={onDetails} />
@@ -103,6 +107,7 @@ export function StationPreviewCard({
 }
 
 const styles = StyleSheet.create({
+  compactCard: { borderWidth: 0, paddingHorizontal: 16, paddingTop: 8 },
   header: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   headingCopy: { flex: 1 },
   address: { marginTop: 4, fontSize: 13, lineHeight: 18 },

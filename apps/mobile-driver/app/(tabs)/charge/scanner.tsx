@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMutation } from '@tanstack/react-query';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as Haptics from 'expo-haptics';
 import * as Linking from 'expo-linking';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -27,6 +28,7 @@ export default function ScannerScreen() {
   const mutation = useMutation({
     mutationFn: (rawValue: string) => api.charging.validateQr(parseChargeQr(rawValue)),
     onSuccess: (validated) => {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setValidatedConnector(validated);
       router.replace('/(tabs)/charge/preparing');
     },
@@ -67,13 +69,13 @@ export default function ScannerScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={styles.headerArea}>
-        <AppHeader canGoBack title={messages.charge.scanTitle} />
-        <Text style={[styles.step, { color: colors.text }]}>
+    <View style={[styles.screen, { backgroundColor: colors.energyBackground }]}>
+      <View style={[styles.headerArea, { backgroundColor: colors.energyBackground }]}>
+        <AppHeader canGoBack inverse title={messages.charge.scanTitle} />
+        <Text style={[styles.step, { color: '#FFFFFF' }]}>
           {messages.charge.scanStepOne}
         </Text>
-        <Text style={[styles.step, { color: colors.text }]}>
+        <Text style={[styles.step, { color: '#DDEEFF' }]}>
           {messages.charge.scanStepTwo}
         </Text>
       </View>
@@ -90,14 +92,15 @@ export default function ScannerScreen() {
         />
         <View
           accessibilityLabel="Moldura para posicionar o QR Code"
-          style={[styles.frame, { borderColor: colors.onPrimary, borderRadius: radii.lg }]}
+          style={[styles.frame, { borderColor: colors.energyGlow, borderRadius: radii.xl }]}
         />
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.scanLine, { backgroundColor: colors.energyGlow }]} />
         <View style={styles.cameraActions}>
           <Pressable
             accessibilityLabel={torch ? 'Desligar flash' : 'Ligar flash'}
             accessibilityRole="button"
             onPress={() => setTorch((value) => !value)}
-            style={[styles.cameraButton, { borderColor: colors.onPrimary }]}
+            style={[styles.cameraButton, { backgroundColor: colors.overlay, borderColor: colors.energyGlow }]}
           >
             <Ionicons
               name={torch ? 'flash' : 'flash-off'}
@@ -114,7 +117,7 @@ export default function ScannerScreen() {
             onPress={() =>
               Alert.alert('Suporte Solis', 'No modo demonstração, use SOLIS-001-A.')
             }
-            style={[styles.cameraButton, { borderColor: colors.onPrimary }]}
+            style={[styles.cameraButton, { backgroundColor: colors.overlay, borderColor: colors.energyGlow }]}
           >
             <Ionicons name="headset-outline" size={20} color={colors.onPrimary} />
             <Text style={[styles.cameraButtonText, { color: colors.onPrimary }]}>
@@ -137,10 +140,9 @@ export default function ScannerScreen() {
           </View>
         ) : null}
       </View>
-      <View style={styles.footer}>
+      <View style={[styles.footer, { backgroundColor: colors.energyBackground }]}>
         <AppButton
           label="Inserir código manual"
-          variant="outline"
           onPress={() => router.push('/(tabs)/charge/manual-code')}
         />
       </View>
@@ -150,10 +152,11 @@ export default function ScannerScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  headerArea: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12 },
+  headerArea: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 14 },
   step: { fontSize: 15, lineHeight: 22, fontWeight: '600' },
   cameraArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  frame: { width: '72%', aspectRatio: 1, borderWidth: 4 },
+  frame: { width: '76%', aspectRatio: 1, borderWidth: 3 },
+  scanLine: { height: 2, position: 'absolute', width: '66%' },
   cameraActions: {
     position: 'absolute',
     top: 18,
@@ -182,5 +185,5 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   feedbackText: { fontSize: 15, fontWeight: '800', textAlign: 'center' },
-  footer: { padding: 16 },
+  footer: { padding: 16, paddingTop: 12 },
 });

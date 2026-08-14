@@ -1,4 +1,3 @@
-import { Ionicons } from '@expo/vector-icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -12,7 +11,7 @@ import { ErrorState, LoadingState } from '@/components/AsyncState';
 import { ConfirmationDialog } from '@/components/ConfirmationDialog';
 import { ProfileMenuRow } from '@/components/ProfileMenuRow';
 import { Screen } from '@/components/Screen';
-import { Avatar, useFeedback } from '@/design-system';
+import { MetricTile, SectionHeader, SolisIdCard, useFeedback } from '@/design-system';
 import { privateQueryKey } from '@/query/private-query-key';
 import { useAppTheme } from '@/theme/ThemeProvider';
 import { formatCurrency } from '@/utils/format';
@@ -69,58 +68,19 @@ export default function ProfileScreen() {
         onAction={() => router.push('/(tabs)/profile/edit')}
         title="Sua conta Solis"
       />
-      <View
-        accessibilityLabel={`Perfil de ${user.name}`}
-        style={[
-          styles.profile,
-          {
-            backgroundColor: colors.primaryContainer,
-            borderColor: colors.outlineVariant,
-          },
-        ]}
-      >
-        <Avatar
-          name={user.name}
-          size={76}
-          {...(user.avatarUrl ? { source: { uri: user.avatarUrl } } : {})}
-        />
-        <View style={styles.profileCopy}>
-          <Text style={[styles.name, { color: colors.onPrimaryContainer }]}>{user.name}</Text>
-          <Text style={[styles.email, { color: colors.onPrimaryContainer }]}>{user.email}</Text>
-          {location ? (
-            <Text style={[styles.location, { color: colors.onPrimaryContainer }]}>{location}</Text>
-          ) : null}
-          <View
-            accessibilityLabel="Conta protegida"
-            style={[styles.security, { backgroundColor: colors.surface }]}
-          >
-            <Ionicons name="shield-checkmark-outline" color={colors.primary} size={15} />
-            <Text style={[styles.securityText, { color: colors.text }]}>Conta protegida</Text>
-          </View>
-        </View>
-      </View>
+      <SolisIdCard
+        email={user.email}
+        location={location}
+        name={user.name}
+        {...(user.avatarUrl ? { avatarUrl: user.avatarUrl } : {})}
+      />
 
+      <SectionHeader actionLabel="Ver mais" onAction={() => router.push('/(tabs)/history')} title="Seu impacto" />
       <View style={styles.metrics}>
-        <ProfileMetric
-          icon="flash-outline"
-          label="Energia"
-          value={`${user.totalEnergyKwh.toFixed(1)} kWh`}
-        />
-        <ProfileMetric
-          icon="leaf-outline"
-          label="CO₂ evitado"
-          value={`${user.avoidedCo2Kg.toFixed(1)} kg`}
-        />
-        <ProfileMetric
-          icon="receipt-outline"
-          label="Sessões"
-          value={String(user.chargingSessions)}
-        />
-        <ProfileMetric
-          icon="wallet-outline"
-          label="Economia"
-          value={formatCurrency(user.estimatedSavings)}
-        />
+        <MetricTile icon="flash" label="Energia" tone="energy" value={`${user.totalEnergyKwh.toFixed(1)} kWh`} />
+        <MetricTile icon="leaf-outline" label="CO₂ evitado" tone="positive" value={`${user.avoidedCo2Kg.toFixed(1)} kg`} />
+        <MetricTile icon="receipt-outline" label="Sessões" value={String(user.chargingSessions)} />
+        <MetricTile icon="wallet-outline" label="Economia" tone="positive" value={formatCurrency(user.estimatedSavings)} />
       </View>
 
       {user.accountDeletionRequestedAt ? (
@@ -132,6 +92,7 @@ export default function ProfileScreen() {
         </AppCard>
       ) : null}
 
+      <SectionHeader title="Conta e serviços" />
       <AppCard>
         <ProfileMenuRow
           icon="calendar-outline"
@@ -207,60 +168,7 @@ export default function ProfileScreen() {
   );
 }
 
-function ProfileMetric({
-  icon,
-  label,
-  value,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  value: string;
-}) {
-  const { colors } = useAppTheme();
-  return (
-    <View
-      accessibilityLabel={`${label}: ${value}`}
-      style={[styles.metric, { backgroundColor: colors.surface, borderColor: colors.border }]}
-    >
-      <Ionicons name={icon} size={20} color={colors.primary} />
-      <Text style={[styles.metricValue, { color: colors.text }]}>{value}</Text>
-      <Text style={[styles.metricLabel, { color: colors.textMuted }]}>{label}</Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  profile: {
-    alignItems: 'center',
-    borderRadius: 28,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: 15,
-    padding: 20,
-  },
-  profileCopy: { flex: 1 },
-  name: { fontSize: 23, fontWeight: '900' },
-  email: { fontSize: 14, marginTop: 5 },
-  location: { fontSize: 12, marginTop: 4 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
-  metric: {
-    width: '48%',
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 15,
-    padding: 13,
-  },
-  security: {
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    borderRadius: 999,
-    flexDirection: 'row',
-    gap: 5,
-    marginTop: 10,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-  },
-  securityText: { fontSize: 11, fontWeight: '800' },
-  metricValue: { fontSize: 17, fontWeight: '900', marginTop: 8 },
-  metricLabel: { fontSize: 12, marginTop: 3 },
   notice: { fontSize: 14, lineHeight: 20, fontWeight: '700' },
 });

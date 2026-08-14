@@ -1,14 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
-import { AppCard } from '@/components/AppCard';
 import { Screen } from '@/components/Screen';
+import { MetricTile, SectionHeader } from '@/design-system';
 import { dashboardKeys } from '@/history/query-keys';
-import { useAppTheme } from '@/theme/ThemeProvider';
 import type { DashboardQuery } from '@/types/domain';
 import { formatMoney } from '@/utils/format';
 
@@ -31,7 +30,6 @@ import {
 import { dashboardPeriodQuery, type DashboardPeriodPreset, periodLabel } from './periods';
 
 export function DashboardScreen() {
-  const { colors } = useAppTheme();
   const { user } = useAuth();
   const userId = user?.id ?? 'anonymous';
   const [preset, setPreset] = useState<DashboardPeriodPreset>('CURRENT_MONTH');
@@ -76,10 +74,10 @@ export function DashboardScreen() {
 
   return (
     <Screen contentStyle={styles.content}>
-      <DashboardHeader name={data.driver.firstName} />
-      <DashboardPeriodSelector onChange={changePeriod} selected={preset} />
-      <Text style={[styles.period, { color: colors.textMuted }]}>{periodLabel(data.period)}</Text>
+      <DashboardHeader name={data.driver.firstName} onNotifications={() => router.push('/(tabs)/profile/notifications' as never)} />
       <PrimaryVehicleSummary vehicle={data.primaryVehicle} />
+      <SectionHeader actionLabel="Ver histórico" onAction={() => router.push('/(tabs)/history')} supportingText={periodLabel(data.period)} title="Seu desempenho" />
+      <DashboardPeriodSelector onChange={changePeriod} selected={preset} />
       {data.summary.totalSessions === 0 ? (
         <DashboardEmptyState onMap={() => router.push('/(tabs)/stations')} />
       ) : (
@@ -89,22 +87,12 @@ export function DashboardScreen() {
             <EnergySummaryCard value={data.summary.totalEnergyKwh} />
             <SessionsSummaryCard value={data.summary.totalDurationSeconds} />
             {data.summary.totalCost && data.summary.currency ? (
-              <AppCard
-                accessibilityLabel={`Custo total ${formatMoney(
-                  data.summary.totalCost,
-                  data.summary.currency,
-                )}`}
-                style={styles.costCard}
-              >
-                <Text style={[styles.cost, { color: colors.text }]}>
-                  {formatMoney(data.summary.totalCost, data.summary.currency)}
-                </Text>
-                <Text style={{ color: colors.textMuted }}>Custo total</Text>
-              </AppCard>
+              <MetricTile icon="cash-outline" label="Custo total" tone="solar" value={formatMoney(data.summary.totalCost, data.summary.currency)} />
             ) : null}
             <SavingsSummaryCard value={data.summary.estimatedSavings} />
             <Co2SummaryCard value={data.summary.avoidedCo2Kg} />
           </View>
+          <SectionHeader title="Atividade recente" />
           {data.lastSession ? (
             <LastChargingSessionCard
               onPress={() =>
@@ -130,9 +118,6 @@ export function DashboardScreen() {
 }
 
 const styles = StyleSheet.create({
-  content: { gap: 14 },
-  cost: { fontSize: 23, fontWeight: '900' },
-  costCard: { flex: 1, gap: 5, minWidth: 145 },
+  content: { gap: 16, paddingBottom: 28 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  period: { fontSize: 13 },
 });

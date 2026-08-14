@@ -14,7 +14,7 @@ const tabIcons = {
 } as const;
 
 export default function TabsLayout() {
-  const { colors } = useAppTheme();
+  const { colors, shadows } = useAppTheme();
 
   return (
     <Tabs
@@ -23,12 +23,14 @@ export default function TabsLayout() {
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
         tabBarLabelStyle: styles.label,
+        tabBarHideOnKeyboard: true,
         tabBarStyle: [
           styles.bar,
+          shadows.level3,
           {
             backgroundColor: colors.surface,
             borderTopColor: colors.border,
-            height: Platform.OS === 'ios' ? 88 : 74,
+            height: Platform.OS === 'ios' ? 90 : 78,
           },
         ],
       }}
@@ -44,16 +46,17 @@ export default function TabsLayout() {
                 <View
                   style={[
                     styles.chargeIcon,
+                    shadows.level3,
                     {
-                      backgroundColor: focused ? colors.primary : colors.elevatedSurface,
-                      borderColor: focused ? colors.primary : colors.border,
+                      backgroundColor: focused ? colors.primary : colors.energySurface,
+                      borderColor: colors.surface,
                     },
                   ]}
                 >
                   <Ionicons
                     name={icon}
                     color={focused ? colors.onPrimary : colors.primary}
-                    size={24}
+                    size={28}
                   />
                 </View>
               ) : (
@@ -70,17 +73,17 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   bar: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 7,
+    borderTopWidth: 0,
+    paddingTop: 9,
   },
-  label: { fontSize: 11, fontWeight: '700', paddingBottom: 2 },
+  label: { fontSize: 10, fontWeight: '800', paddingBottom: 3 },
   chargeIcon: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    borderWidth: 1,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    borderWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 1,
+    marginTop: -20,
   },
 });

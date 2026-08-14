@@ -38,6 +38,17 @@ export const palette = {
   info: '#2563EB',
 } as const;
 
+export const energyPalette = {
+  deepNavy: '#041B46',
+  navy: '#082868',
+  electricBlue: '#075FD8',
+  cyan: '#21C7F6',
+  green: '#19B879',
+  lime: '#8EDB3F',
+  solar: '#F8A808',
+  ice: '#EAF5FF',
+} as const;
+
 export const dynamicSeeds = {
   solis: {
     primary: palette.primary[700],
@@ -135,9 +146,11 @@ export const typeScale = {
 } as const;
 
 export const motion = {
+  durationInstant: 80,
   durationFast: 120,
   durationMedium: 220,
   durationSlow: 360,
+  durationPulse: 1_600,
   easingStandard: [0.2, 0, 0, 1] as const,
   easingEmphasized: [0.2, 0, 0, 1.2] as const,
 } as const;
@@ -220,6 +233,14 @@ export interface AppColors {
   focus: string;
   overlay: string;
   scrim: string;
+  energyBackground: string;
+  energySurface: string;
+  energyHighlight: string;
+  energyGlow: string;
+  energyPositive: string;
+  energySolar: string;
+  glassSurface: string;
+  glassBorder: string;
 }
 
 const lightBase: AppColors = {
@@ -271,6 +292,14 @@ const lightBase: AppColors = {
   focus: palette.primary[500],
   overlay: 'rgba(17, 24, 39, 0.62)',
   scrim: 'rgba(0, 0, 0, 0.52)',
+  energyBackground: energyPalette.deepNavy,
+  energySurface: energyPalette.navy,
+  energyHighlight: energyPalette.electricBlue,
+  energyGlow: energyPalette.cyan,
+  energyPositive: energyPalette.green,
+  energySolar: energyPalette.solar,
+  glassSurface: 'rgba(255, 255, 255, 0.88)',
+  glassBorder: 'rgba(8, 40, 104, 0.10)',
 };
 
 const darkBase: AppColors = {
@@ -322,6 +351,14 @@ const darkBase: AppColors = {
   focus: '#6EE7BE',
   overlay: 'rgba(2, 6, 23, 0.76)',
   scrim: 'rgba(0, 0, 0, 0.72)',
+  energyBackground: '#03132F',
+  energySurface: energyPalette.deepNavy,
+  energyHighlight: '#4A8DFF',
+  energyGlow: '#68DCFF',
+  energyPositive: '#4ADE9F',
+  energySolar: '#FFD166',
+  glassSurface: 'rgba(17, 27, 46, 0.90)',
+  glassBorder: 'rgba(234, 245, 255, 0.16)',
 };
 
 export function createThemeColors(

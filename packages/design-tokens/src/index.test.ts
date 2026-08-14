@@ -4,6 +4,7 @@ import {
   createThemeColors,
   darkColors,
   dynamicSeeds,
+  energyPalette,
   lightColors,
   motion,
   opacity,
@@ -41,8 +42,12 @@ describe('design tokens', () => {
     expect(sizes.minimumTouchTarget).toBeGreaterThanOrEqual(48);
     expect(motion.durationFast).toBeLessThan(motion.durationMedium);
     expect(motion.durationMedium).toBeLessThan(motion.durationSlow);
+    expect(motion.durationSlow).toBeLessThan(motion.durationPulse);
     expect(Object.values(opacity).every((value) => value >= 0 && value <= 1)).toBe(true);
     expect(typeScale.bodyLarge.lineHeight).toBeGreaterThan(typeScale.bodyLarge.fontSize);
     expect(palette.primary[700]).toMatch(/^#[0-9A-F]{6}$/i);
+    expect(energyPalette.electricBlue).toMatch(/^#[0-9A-F]{6}$/i);
+    expect(lightColors.energyBackground).toBe(energyPalette.deepNavy);
+    expect(darkColors.glassSurface).toContain('rgba');
   });
 });

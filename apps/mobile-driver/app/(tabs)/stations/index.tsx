@@ -622,8 +622,19 @@ export default function StationsScreen() {
             </View>
           ) : null}
           {selectedStation ? (
-            <View style={styles.preview}>
+            <View style={[styles.preview, shadows.level4, { backgroundColor: colors.surface, borderColor: colors.glassBorder, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl }]}>
+              <View style={[styles.previewHandle, { backgroundColor: colors.outlineVariant }]} />
+              <Pressable
+                accessibilityLabel="Fechar detalhes da estação"
+                accessibilityRole="button"
+                hitSlop={8}
+                onPress={() => setSelectedStationId(null)}
+                style={[styles.previewClose, { backgroundColor: colors.surfaceContainer }]}
+              >
+                <Ionicons color={colors.text} name="close" size={20} />
+              </Pressable>
               <StationPreviewCard
+                compact
                 station={selectedStation}
                 onDetails={() => openDetails(selectedStation)}
                 onReserve={() => reserve(selectedStation)}
@@ -667,9 +678,10 @@ const styles = StyleSheet.create({
   toolbar: {
     flexDirection: 'row',
     gap: 10,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 8,
+    borderRadius: 24,
+    marginHorizontal: 12,
+    marginTop: 10,
+    padding: 8,
   },
   search: { flex: 1 },
   iconButton: {
@@ -740,8 +752,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 12,
     right: 12,
-    bottom: 12,
+    bottom: 0,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingTop: 8,
   },
+  previewClose: { alignItems: 'center', borderRadius: 19, height: 38, justifyContent: 'center', position: 'absolute', right: 12, top: 10, width: 38, zIndex: 2 },
+  previewHandle: { alignSelf: 'center', borderRadius: 2, height: 4, width: 42 },
   listContent: { paddingVertical: 8, paddingBottom: 120 },
   emptyList: { flexGrow: 1 },
   listCard: { paddingHorizontal: 16, paddingVertical: 8 },

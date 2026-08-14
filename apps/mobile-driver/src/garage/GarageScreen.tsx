@@ -76,16 +76,16 @@ export function GarageScreen() {
       {query.data ? (
         <AppCard
           accessibilityLabel={`${query.data.length} veículos nesta visualização da garagem`}
-          style={styles.summary}
+          style={[styles.summary, { backgroundColor: colors.energySurface, borderColor: colors.energyHighlight }]}
         >
-          <View style={[styles.summaryIcon, { backgroundColor: colors.primaryContainer }]}>
-            <Ionicons name="car-sport-outline" color={colors.primary} size={26} />
+          <View style={[styles.summaryIcon, { backgroundColor: colors.energyHighlight }]}>
+            <Ionicons name="car-sport" color="#FFFFFF" size={28} />
           </View>
           <View style={styles.summaryCopy}>
-            <Text style={[styles.summaryValue, { color: colors.text }]}>
+            <Text style={[styles.summaryValue, { color: '#FFFFFF' }]}>
               {query.data.length} {query.data.length === 1 ? 'veículo' : 'veículos'}
             </Text>
-            <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>
+            <Text style={[styles.summaryLabel, { color: '#DDEEFF' }]}>
               Compatibilidade, autonomia e veículo principal em um só lugar.
             </Text>
           </View>
