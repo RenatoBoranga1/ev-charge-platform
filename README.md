@@ -1,6 +1,8 @@
-# Solis Plataformas
+# Solis Charge
 
-Monorepo da plataforma de recarga de veículos elétricos Solis. O aplicativo Expo existente foi preservado e agora se integra a um backend NestJS em monólito modular, com PostgreSQL/PostGIS, Prisma e Redis.
+Plataforma integrada para recarga de veículos elétricos, reunindo aplicativo do motorista, portal administrativo, backend NestJS e integração OCPP.
+
+O monorepo preserva a identidade Solis e organiza o backend como monólito modular, com PostgreSQL/PostGIS, Prisma e Redis. No portfólio, este projeto funciona como evidência complementar de arquitetura, segurança, testes e operação; a identidade profissional principal continua sendo Backend Java.
 
 ## Arquitetura
 
